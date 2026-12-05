@@ -3,69 +3,49 @@ import {
     ScrollView,
     StyleSheet,
     Text,
-    TextInput,
     TouchableOpacity,
     View
 } from "react-native";
 
 import { Ionicons } from "@expo/vector-icons";
+import { useRouter } from "expo-router";
 import COLORS from "../../constants/colors";
 
-const categories = [
-    "All",
-    "Nature",
-    "Animals",
-    "Flowers",
-    "Buildings",
-    "Objects"
-];
-
-const artworks = [
-    {
-        id: 1,
-        title: "Peaceful Landscape",
-        artist: "Sarah Ahmed",
-        category: "Nature",
-        image: "https://images.unsplash.com/photo-1470252649378-9c29740c9fa8?w=800"
-    },
-    {
-        id: 2,
-        title: "Little Moments",
-        artist: "Ayesha Khan",
-        category: "Animals",
-        image: "https://images.unsplash.com/photo-1514888286974-6c03e2ca1dba?w=800"
-    },
-    {
-        id: 3,
-        title: "Flower Study",
-        artist: "Mariam Ali",
-        category: "Flowers",
-        image: "https://images.unsplash.com/photo-1490750967868-88aa4486c946?w=800"
-    },
-    {
-        id: 4,
-        title: "Quiet Architecture",
-        artist: "Hiba Noor",
-        category: "Buildings",
-        image: "https://images.unsplash.com/photo-1511818966892-d7d671e672a2?w=800"
-    },
-    {
-        id: 5,
-        title: "A Cup of Calm",
-        artist: "Zara Malik",
-        category: "Objects",
-        image: "https://images.unsplash.com/photo-1495474472287-4d71bcdd2085?w=800"
-    },
-    {
-        id: 6,
-        title: "Into the Woods",
-        artist: "Fatima Noor",
-        category: "Nature",
-        image: "https://images.unsplash.com/photo-1448375240586-882707db888b?w=800"
-    }
-];
-
 export default function ExploreScreen() {
+
+    const router = useRouter();
+
+    const categories = [
+        { name: "Nature", icon: "leaf-outline" },
+        { name: "Animals", icon: "paw-outline" },
+        { name: "Flowers", icon: "flower-outline" },
+        { name: "Buildings", icon: "business-outline" },
+        { name: "Sketch", icon: "pencil-outline" },
+        { name: "Objects", icon: "cube-outline" },
+    ];
+
+    const artworks = [
+        {
+            title: "Into the Woods",
+            artist: "By Emma",
+            image: "https://images.unsplash.com/photo-1448375240586-882707db888b?w=600"
+        },
+        {
+            title: "Mountain Dreams",
+            artist: "By Olivia",
+            image: "https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?w=600"
+        },
+        {
+            title: "Floral Beauty",
+            artist: "By Sophia",
+            image: "https://images.unsplash.com/photo-1490750967868-88aa4486c946?w=600"
+        },
+        {
+            title: "Pencil Sketch",
+            artist: "By Mia",
+            image: "https://images.unsplash.com/photo-1513364776144-60967b0f800f?w=600"
+        },
+    ];
 
     return (
         <ScrollView
@@ -75,94 +55,105 @@ export default function ExploreScreen() {
 
             {/* HEADER */}
             <View style={styles.header}>
-                <View>
-                    <Text style={styles.logo}>InkLore</Text>
-                    <Text style={styles.tagline}>
-                        DISCOVER SOMETHING BEAUTIFUL
-                    </Text>
-                </View>
-            </View>
+                <Text style={styles.heading}>Explore</Text>
 
-            {/* PAGE HEADING */}
-            <View style={styles.headingContainer}>
-                <Text style={styles.heading}>
-                    Explore Art.
-                </Text>
-
-                <Text style={styles.description}>
-                    Find inspiration in the creativity of others.
+                <Text style={styles.subtitle}>
+                    Discover art, creativity and inspiration.
                 </Text>
             </View>
 
-            {/* SEARCH BAR */}
-            <View style={styles.searchContainer}>
+
+            {/* SEARCH */}
+            <TouchableOpacity
+                style={styles.searchContainer}
+                activeOpacity={0.8}
+                onPress={() => router.push("/search")}
+            >
                 <Ionicons
                     name="search-outline"
                     size={21}
                     color={COLORS.gray}
                 />
 
-                <TextInput
-                    style={styles.searchInput}
-                    placeholder="Search artworks or artists..."
-                    placeholderTextColor={COLORS.gray}
-                />
-            </View>
+                <Text style={styles.searchInput}>
+                    Search artworks or artists...
+                </Text>
+            </TouchableOpacity>
+
 
             {/* CATEGORIES */}
             <View style={styles.sectionHeader}>
                 <Text style={styles.sectionTitle}>
-                    Browse Categories
+                    Explore Categories
                 </Text>
             </View>
 
-            <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.categoryList}
-            >
-                {categories.map((category, index) => (
-                    <TouchableOpacity
-                        key={category}
-                        style={[
-                            styles.categoryButton,
-                            index === 0 && styles.activeCategory
-                        ]}
-                    >
-                        <Text
-                            style={[
-                                styles.categoryText,
-                                index === 0 && styles.activeCategoryText
-                            ]}
-                        >
-                            {category}
-                        </Text>
-                    </TouchableOpacity>
-                ))}
-            </ScrollView>
+            <View style={styles.categoryContainer}>
 
-            {/* ARTWORK SECTION */}
-            <View style={styles.artworkHeading}>
+                {categories.map((category) => (
+
+                    <TouchableOpacity
+                        key={category.name}
+                        style={styles.categoryCard}
+                    >
+
+                        <View style={styles.iconContainer}>
+                            <Ionicons
+                                name={category.icon}
+                                size={27}
+                                color={COLORS.terracotta}
+                            />
+                        </View>
+
+                        <Text style={styles.categoryName}>
+                            {category.name}
+                        </Text>
+
+                        <Ionicons
+                            name="chevron-forward"
+                            size={16}
+                            color={COLORS.gray}
+                        />
+
+                    </TouchableOpacity>
+
+                ))}
+
+            </View>
+
+
+            {/* TRENDING */}
+            <View style={styles.sectionHeader}>
                 <View>
                     <Text style={styles.sectionTitle}>
-                        Discover Artwork
+                        Trending Artwork
                     </Text>
 
                     <Text style={styles.sectionSubtitle}>
-                        Creative work from our community
+                        Art everyone is loving.
                     </Text>
                 </View>
+
+                <TouchableOpacity>
+                    <Text style={styles.seeAll}>See all</Text>
+                </TouchableOpacity>
             </View>
 
-            {/* ARTWORK GRID */}
-            <View style={styles.artworkGrid}>
 
-                {artworks.map((artwork) => (
+            {/* ARTWORK CARDS */}
+            <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.artworkList}
+            >
+
+                {artworks.map((artwork, index) => (
 
                     <TouchableOpacity
-                        key={artwork.id}
+                        key={index}
                         style={styles.artworkCard}
-                        activeOpacity={0.85}
+                        activeOpacity={0.8}
+                        onPress={() => router.push(`/artwork/${index + 5}`)}
                     >
 
                         <Image
@@ -176,17 +167,34 @@ export default function ExploreScreen() {
                             </Text>
 
                             <Text style={styles.artistName}>
-                                By {artwork.artist}
-                            </Text>
-
-                            <Text style={styles.artworkCategory}>
-                                {artwork.category}
+                                {artwork.artist}
                             </Text>
                         </View>
 
                     </TouchableOpacity>
 
                 ))}
+
+            </ScrollView>
+
+
+            {/* INSPIRATION BANNER */}
+            <View style={styles.banner}>
+
+                <Ionicons
+                    name="color-palette-outline"
+                    size={30}
+                    color={COLORS.terracotta}
+                />
+
+                <Text style={styles.bannerTitle}>
+                    Find Your Inspiration
+                </Text>
+
+                <Text style={styles.bannerText}>
+                    Every artwork begins with an idea.
+                    Explore, discover and create.
+                </Text>
 
             </View>
 
@@ -195,6 +203,7 @@ export default function ExploreScreen() {
         </ScrollView>
     );
 }
+
 
 const styles = StyleSheet.create({
 
@@ -206,105 +215,53 @@ const styles = StyleSheet.create({
     header: {
         paddingHorizontal: 22,
         paddingTop: 55,
-        paddingBottom: 20,
-    },
-
-    logo: {
-        fontSize: 29,
-        fontWeight: "bold",
-        color: COLORS.terracotta,
-    },
-
-    tagline: {
-        fontSize: 8,
-        letterSpacing: 1.5,
-        color: COLORS.gray,
-        marginTop: 3,
-    },
-
-    headingContainer: {
-        paddingHorizontal: 22,
-        marginTop: 12,
         marginBottom: 22,
     },
 
     heading: {
-        fontSize: 32,
+        fontSize: 30,
         fontWeight: "bold",
-        color: COLORS.dark,
+        color: COLORS.terracotta,
     },
 
-    description: {
-        fontSize: 13,
+    subtitle: {
+        fontSize: 14,
         color: COLORS.gray,
         marginTop: 7,
     },
 
     searchContainer: {
-        height: 52,
-        backgroundColor: COLORS.white,
-        borderRadius: 12,
-        marginHorizontal: 22,
-        paddingHorizontal: 15,
         flexDirection: "row",
         alignItems: "center",
+        backgroundColor: COLORS.white,
+        marginHorizontal: 22,
+        paddingHorizontal: 15,
+        height: 52,
+        borderRadius: 12,
         borderWidth: 1,
         borderColor: COLORS.border,
+        marginBottom: 30,
     },
 
     searchInput: {
         flex: 1,
         marginLeft: 10,
-        fontSize: 13,
+        fontSize: 14,
         color: COLORS.dark,
     },
 
     sectionHeader: {
-        marginTop: 28,
+        flexDirection: "row",
+        justifyContent: "space-between",
+        alignItems: "center",
+        marginHorizontal: 22,
         marginBottom: 15,
-        paddingHorizontal: 22,
     },
 
     sectionTitle: {
-        fontSize: 20,
+        fontSize: 19,
         fontWeight: "bold",
         color: COLORS.dark,
-    },
-
-    categoryList: {
-        paddingHorizontal: 22,
-        paddingBottom: 5,
-    },
-
-    categoryButton: {
-        paddingHorizontal: 19,
-        paddingVertical: 10,
-        backgroundColor: COLORS.white,
-        borderRadius: 22,
-        marginRight: 10,
-        borderWidth: 1,
-        borderColor: COLORS.border,
-    },
-
-    activeCategory: {
-        backgroundColor: COLORS.terracotta,
-        borderColor: COLORS.terracotta,
-    },
-
-    categoryText: {
-        fontSize: 12,
-        color: COLORS.dark,
-        fontWeight: "600",
-    },
-
-    activeCategoryText: {
-        color: COLORS.white,
-    },
-
-    artworkHeading: {
-        paddingHorizontal: 22,
-        marginTop: 30,
-        marginBottom: 17,
     },
 
     sectionSubtitle: {
@@ -313,50 +270,101 @@ const styles = StyleSheet.create({
         marginTop: 5,
     },
 
-    artworkGrid: {
+    categoryContainer: {
+        marginHorizontal: 22,
+        marginBottom: 30,
+    },
+
+    categoryCard: {
         flexDirection: "row",
-        flexWrap: "wrap",
-        justifyContent: "space-between",
+        alignItems: "center",
+        backgroundColor: COLORS.white,
+        borderRadius: 12,
+        padding: 13,
+        marginBottom: 11,
+        borderWidth: 1,
+        borderColor: COLORS.border,
+    },
+
+    iconContainer: {
+        width: 45,
+        height: 45,
+        borderRadius: 12,
+        backgroundColor: COLORS.lightGray,
+        justifyContent: "center",
+        alignItems: "center",
+        marginRight: 14,
+    },
+
+    categoryName: {
+        flex: 1,
+        fontSize: 15,
+        fontWeight: "600",
+        color: COLORS.dark,
+    },
+
+    seeAll: {
+        fontSize: 13,
+        fontWeight: "600",
+        color: COLORS.terracotta,
+    },
+
+    artworkList: {
         paddingHorizontal: 22,
+        paddingBottom: 15,
     },
 
     artworkCard: {
-        width: "48%",
+        width: 185,
         backgroundColor: COLORS.white,
         borderRadius: 13,
         overflow: "hidden",
-        marginBottom: 17,
-        borderWidth: 1,
-        borderColor: COLORS.border,
+        marginRight: 15,
     },
 
     artworkImage: {
         width: "100%",
         height: 145,
-        backgroundColor: COLORS.beige,
     },
 
     artworkInfo: {
-        padding: 11,
+        padding: 12,
     },
 
     artworkTitle: {
-        fontSize: 13,
+        fontSize: 14,
         fontWeight: "bold",
         color: COLORS.dark,
     },
 
     artistName: {
-        fontSize: 11,
+        fontSize: 12,
         color: COLORS.gray,
         marginTop: 5,
     },
 
-    artworkCategory: {
-        fontSize: 10,
+    banner: {
+        marginHorizontal: 22,
+        marginTop: 15,
+        padding: 22,
+        backgroundColor: COLORS.beige,
+        borderRadius: 15,
+        alignItems: "center",
+    },
+
+    bannerTitle: {
+        fontSize: 18,
+        fontWeight: "bold",
         color: COLORS.terracotta,
-        marginTop: 8,
-        fontWeight: "600",
+        marginTop: 10,
+    },
+
+    bannerText: {
+        fontSize: 13,
+        color: COLORS.dark,
+        textAlign: "center",
+        lineHeight: 20,
+        marginTop: 7,
     },
 
 });

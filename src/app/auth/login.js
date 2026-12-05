@@ -82,11 +82,13 @@ export default function LoginScreen() {
                 </TouchableOpacity>
 
                 {/* LOGIN BUTTON */}
-                <TouchableOpacity style={styles.loginButton}>
-                    <Text style={styles.loginButtonText}>
-                        Log In
-                    </Text>
-                </TouchableOpacity>
+                <Link href="/(tabs)" asChild>
+                    <TouchableOpacity style={styles.loginButton}>
+                        <Text style={styles.loginButtonText}>
+                            Log In
+                        </Text>
+                    </TouchableOpacity>
+                </Link>
 
             </View>
 
@@ -250,3 +252,4 @@ const styles = StyleSheet.create({
     },
 
 });
+
