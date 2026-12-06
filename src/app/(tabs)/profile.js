@@ -128,7 +128,38 @@ export default function ProfileScreen() {
 
                     <View style={styles.separator} />
 
-                    <TouchableOpacity style={styles.setting}>
+
+                    <TouchableOpacity
+                        style={styles.setting}
+                        onPress={() => router.push("/settings")}
+                    >
+                        <View style={styles.settingLeft}>
+                            <View style={styles.settingIcon}>
+                                <Ionicons
+                                    name="settings-outline"
+                                    size={20}
+                                    color={COLORS.terracotta}
+                                />
+                            </View>
+
+                            <Text style={styles.settingText}>
+                                Settings
+                            </Text>
+                        </View>
+
+                        <Ionicons
+                            name="chevron-forward"
+                            size={19}
+                            color={COLORS.gray}
+                        />
+                    </TouchableOpacity>
+
+                    <View style={styles.separator} />
+
+                    <TouchableOpacity
+                        style={styles.setting}
+                        onPress={() => router.push("/about")}
+                    >
                         <View style={styles.settingLeft}>
                             <View style={styles.settingIcon}>
                                 <Ionicons
@@ -151,7 +182,10 @@ export default function ProfileScreen() {
 
                     <View style={styles.separator} />
 
-                    <TouchableOpacity style={styles.setting}>
+                    <TouchableOpacity
+                        style={styles.setting}
+                        onPress={() => router.push("/help-support")}
+                    >
                         <View style={styles.settingLeft}>
                             <View style={styles.settingIcon}>
                                 <Ionicons
@@ -162,6 +196,33 @@ export default function ProfileScreen() {
                             </View>
                             <Text style={styles.settingText}>
                                 Help & Support
+                            </Text>
+                        </View>
+
+                        <Ionicons
+                            name="chevron-forward"
+                            size={19}
+                            color={COLORS.gray}
+                        />
+                    </TouchableOpacity>
+
+                    <View style={styles.separator} />
+
+                    <TouchableOpacity
+                        style={styles.setting}
+                        onPress={() => router.push("/admin/dashboard")}
+                    >
+                        <View style={styles.settingLeft}>
+                            <View style={styles.settingIcon}>
+                                <Ionicons
+                                    name="grid-outline"
+                                    size={20}
+                                    color={COLORS.terracotta}
+                                />
+                            </View>
+
+                            <Text style={styles.settingText}>
+                                Admin Dashboard
                             </Text>
                         </View>
 
