@@ -1,4 +1,6 @@
 import {
+    ActivityIndicator,
+    Alert,
     ScrollView,
     StatusBar,
     StyleSheet,
@@ -8,10 +10,79 @@ import {
     View
 } from "react-native";
 
-import { Link } from "expo-router";
+import { Link, useRouter } from "expo-router";
+import { useState } from "react";
 import COLORS from "../../constants/colors";
+import { supabase } from "../../lib/supabase";
 
 export default function SignupScreen() {
+
+    const router = useRouter();
+
+    const [fullName, setFullName] = useState("");
+    const [email, setEmail] = useState("");
+    const [password, setPassword] = useState("");
+    const [confirmPassword, setConfirmPassword] = useState("");
+    const [loading, setLoading] = useState(false);
+
+    const handleSignup = async () => {
+
+        if (!fullName.trim() || !email.trim() || !password || !confirmPassword) {
+            Alert.alert("Missing Information", "Please fill in all fields.");
+            return;
+        }
+
+        if (password !== confirmPassword) {
+            Alert.alert("Password Error", "Passwords do not match.");
+            return;
+        }
+
+        if (password.length < 6) {
+            Alert.alert("Password Error", "Password must contain at least 6 characters.");
+            return;
+        }
+
+        try {
+            setLoading(true);
+
+            const { data, error } = await supabase.auth.signUp({
+                email: email.trim().toLowerCase(),
+                password: password,
+                options: {
+                    data: {
+                        full_name: fullName.trim()
+                    }
+                }
+            });
+
+            if (error) {
+                Alert.alert("Signup Failed", error.message);
+                return;
+            }
+
+            if (data.session) {
+                Alert.alert("Success", "Your InkLore account has been created!");
+                router.replace("/(tabs)");
+            } else {
+                Alert.alert(
+                    "Check Your Email",
+                    "Your account has been created. Please check your email to confirm your account before logging in.",
+                    [
+                        {
+                            text: "OK",
+                            onPress: () => router.replace("/auth/login")
+                        }
+                    ]
+                );
+            }
+
+        } catch (error) {
+            Alert.alert("Error", error.message);
+        } finally {
+            setLoading(false);
+        }
+    };
+
     return (
         <ScrollView
             style={styles.container}
@@ -29,6 +100,7 @@ export default function SignupScreen() {
             </Link>
 
             {/* BRAND */}
+
             <View style={styles.header}>
                 <Link href="/" asChild>
                     <TouchableOpacity>
@@ -42,6 +114,7 @@ export default function SignupScreen() {
             </View>
 
             {/* HEADING */}
+
             <View style={styles.headingContainer}>
                 <Text style={styles.heading}>
                     Join Our{"\n"}Creative World.
@@ -54,6 +127,7 @@ export default function SignupScreen() {
             </View>
 
             {/* SIGNUP FORM */}
+
             <View style={styles.form}>
 
                 <Text style={styles.label}>Full Name</Text>
@@ -62,6 +136,8 @@ export default function SignupScreen() {
                     style={styles.input}
                     placeholder="Enter your full name"
                     placeholderTextColor={COLORS.gray}
+                    value={fullName}
+                    onChangeText={setFullName}
                 />
 
                 <Text style={styles.label}>Email Address</Text>
@@ -72,6 +148,9 @@ export default function SignupScreen() {
                     placeholderTextColor={COLORS.gray}
                     keyboardType="email-address"
                     autoCapitalize="none"
+                    autoComplete="email"
+                    value={email}
+                    onChangeText={setEmail}
                 />
 
                 <Text style={styles.label}>Password</Text>
@@ -81,6 +160,8 @@ export default function SignupScreen() {
                     placeholder="Create a password"
                     placeholderTextColor={COLORS.gray}
                     secureTextEntry={true}
+                    value={password}
+                    onChangeText={setPassword}
                 />
 
                 <Text style={styles.label}>Confirm Password</Text>
@@ -90,20 +171,30 @@ export default function SignupScreen() {
                     placeholder="Re-enter your password"
                     placeholderTextColor={COLORS.gray}
                     secureTextEntry={true}
+                    value={confirmPassword}
+                    onChangeText={setConfirmPassword}
                 />
 
                 {/* CREATE ACCOUNT BUTTON */}
-                <Link href="/(tabs)" asChild>
-                    <TouchableOpacity style={styles.signupButton}>
+
+                <TouchableOpacity
+                    style={styles.signupButton}
+                    onPress={handleSignup}
+                    disabled={loading}
+                >
+                    {loading ? (
+                        <ActivityIndicator color={COLORS.white} />
+                    ) : (
                         <Text style={styles.signupButtonText}>
                             Create Account
                         </Text>
-                    </TouchableOpacity>
-                </Link>
+                    )}
+                </TouchableOpacity>
 
             </View>
 
             {/* LOGIN NAVIGATION */}
+
             <View style={styles.loginContainer}>
                 <Text style={styles.loginText}>
                     Already have an account?
@@ -119,6 +210,7 @@ export default function SignupScreen() {
             </View>
 
             {/* FOOTER */}
+
             <Text style={styles.footer}>
                 A little space for a lot of creativity.
             </Text>
@@ -241,14 +333,14 @@ const styles = StyleSheet.create({
     },
 
     backButton: {
-    alignSelf: "flex-start",
-    marginBottom: 25,
-},
+        alignSelf: "flex-start",
+        marginBottom: 25,
+    },
 
     backText: {
-    color: COLORS.terracotta,
-    fontSize: 14,
-    fontWeight: "600",
-},
+        color: COLORS.terracotta,
+        fontSize: 14,
+        fontWeight: "600",
+    },
 
 });

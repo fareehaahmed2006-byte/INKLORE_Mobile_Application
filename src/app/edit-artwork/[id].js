@@ -1,5 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+
 import {
+    ActivityIndicator,
+    Alert,
+    Image,
     ScrollView,
     StyleSheet,
     Text,
@@ -9,8 +13,12 @@ import {
 } from "react-native";
 
 import { Ionicons } from "@expo/vector-icons";
+import { decode } from "base64-arraybuffer";
+import * as ImagePicker from "expo-image-picker";
+
 import { useLocalSearchParams, useRouter } from "expo-router";
 import COLORS from "../../constants/colors";
+import { supabase } from "../../lib/supabase";
 
 export default function EditArtworkScreen() {
 
@@ -21,6 +29,12 @@ export default function EditArtworkScreen() {
     const [description, setDescription] = useState("");
     const [category, setCategory] = useState("Nature");
 
+    const [imageUrl, setImageUrl] = useState("");
+    const [selectedImage, setSelectedImage] = useState(null);
+
+    const [loading, setLoading] = useState(true);
+    const [saving, setSaving] = useState(false);
+
     const categories = [
         "Nature",
         "Animals",
@@ -30,7 +44,204 @@ export default function EditArtworkScreen() {
         "Objects"
     ];
 
+    useEffect(() => {
+        fetchArtwork();
+    }, [id]);
+
+    // FETCH EXISTING ARTWORK
+    const fetchArtwork = async () => {
+
+        try {
+
+            setLoading(true);
+
+            const { data: { user }, error: userError } =
+                await supabase.auth.getUser();
+
+            if (userError || !user) {
+                throw new Error("Please log in first.");
+            }
+
+            const { data, error } = await supabase
+                .from("artworks")
+                .select("id, title, description, category, image_url")
+                .eq("id", id)
+                .eq("user_id", user.id)
+                .single();
+
+            if (error) {
+                throw error;
+            }
+
+            setTitle(data.title || "");
+            setDescription(data.description || "");
+            setCategory(data.category || "Nature");
+            setImageUrl(data.image_url || "");
+
+        } catch (error) {
+
+            console.log("Fetch artwork error:", error.message);
+            Alert.alert("Error", "Unable to load artwork.");
+
+        } finally {
+
+            setLoading(false);
+
+        }
+    };
+
+    // SELECT NEW IMAGE
+    const pickImage = async () => {
+
+        const permission =
+            await ImagePicker.requestMediaLibraryPermissionsAsync();
+
+        if (!permission.granted) {
+            Alert.alert(
+                "Permission Required",
+                "Please allow gallery access to change your artwork image."
+            );
+            return;
+        }
+
+        const result = await ImagePicker.launchImageLibraryAsync({
+            mediaTypes: ["images"],
+            allowsEditing: true,
+            aspect: [1, 1],
+            quality: 0.8,
+            base64: true
+        });
+
+        if (!result.canceled) {
+
+            setSelectedImage(result.assets[0]);
+
+        }
+    };
+
+    // UPLOAD REPLACEMENT IMAGE
+    const uploadNewImage = async (userId) => {
+
+        if (!selectedImage) {
+            return imageUrl;
+        }
+
+        const fileExtension =
+            selectedImage.mimeType?.split("/")[1] || "jpeg";
+
+        const fileName =
+            `${userId}/${Date.now()}.${fileExtension}`;
+
+        const contentType =
+            selectedImage.mimeType || "image/jpeg";
+
+        const { error: uploadError } = await supabase.storage
+            .from("artwork-images")
+            .upload(
+                fileName,
+                decode(selectedImage.base64),
+                {
+                    contentType,
+                    upsert: false
+                }
+            );
+
+        if (uploadError) {
+            throw uploadError;
+        }
+
+        const { data } = supabase.storage
+            .from("artwork-images")
+            .getPublicUrl(fileName);
+
+        return data.publicUrl;
+    };
+
+    // SAVE CHANGES
+    const saveChanges = async () => {
+
+        if (!title.trim()) {
+            Alert.alert(
+                "Missing Title",
+                "Please enter an artwork title."
+            );
+            return;
+        }
+
+        try {
+
+            setSaving(true);
+
+            const { data: { user }, error: userError } =
+                await supabase.auth.getUser();
+
+            if (userError || !user) {
+                throw new Error("Please log in first.");
+            }
+
+            // Upload new image if one was selected
+            const newImageUrl = await uploadNewImage(user.id);
+
+            const { error } = await supabase
+                .from("artworks")
+                .update({
+                    title: title.trim(),
+                    description: description.trim(),
+                    category: category,
+                    image_url: newImageUrl
+                })
+                .eq("id", id)
+                .eq("user_id", user.id);
+
+            if (error) {
+                throw error;
+            }
+
+            Alert.alert(
+                "Success",
+                "Your artwork has been updated!",
+                [
+                    {
+                        text: "OK",
+                        onPress: () => router.back()
+                    }
+                ]
+            );
+
+        } catch (error) {
+
+            console.log("Update artwork error:", error.message);
+
+            Alert.alert(
+                "Error",
+                error.message || "Unable to update artwork."
+            );
+
+        } finally {
+
+            setSaving(false);
+
+        }
+    };
+
+    if (loading) {
+
+        return (
+            <View style={styles.loadingContainer}>
+                <ActivityIndicator
+                    size="large"
+                    color={COLORS.terracotta}
+                />
+
+                <Text style={styles.loadingText}>
+                    Loading artwork...
+                </Text>
+            </View>
+        );
+    }
+
     return (
+
         <ScrollView
             style={styles.container}
             showsVerticalScrollIndicator={false}
@@ -65,22 +276,47 @@ export default function EditArtworkScreen() {
                     Make changes to your artwork details.
                 </Text>
 
-                {/* IMAGE PLACEHOLDER */}
-                <TouchableOpacity style={styles.imageContainer}>
+                {/* ARTWORK IMAGE */}
+                <TouchableOpacity
+                    style={styles.imageContainer}
+                    onPress={pickImage}
+                    activeOpacity={0.8}
+                >
 
-                    <Ionicons
-                        name="image-outline"
-                        size={45}
-                        color={COLORS.terracotta}
-                    />
+                    {(selectedImage || imageUrl) ? (
 
-                    <Text style={styles.imageText}>
-                        Change Artwork Image
-                    </Text>
+                        <Image
+                            source={{
+                                uri: selectedImage
+                                    ? selectedImage.uri
+                                    : imageUrl
+                            }}
+                            style={styles.artworkImage}
+                        />
 
-                    <Text style={styles.imageSubtext}>
-                        Tap to select a new image
-                    </Text>
+                    ) : (
+
+                        <Ionicons
+                            name="image-outline"
+                            size={45}
+                            color={COLORS.terracotta}
+                        />
+
+                    )}
+
+                    <View style={styles.changeImageButton}>
+
+                        <Ionicons
+                            name="camera-outline"
+                            size={18}
+                            color={COLORS.white}
+                        />
+
+                        <Text style={styles.changeImageText}>
+                            Change Artwork Image
+                        </Text>
+
+                    </View>
 
                 </TouchableOpacity>
 
@@ -147,19 +383,33 @@ export default function EditArtworkScreen() {
 
                 {/* SAVE BUTTON */}
                 <TouchableOpacity
-                    style={styles.saveButton}
-                    onPress={() => router.back()}
+                    style={[
+                        styles.saveButton,
+                        saving && { opacity: 0.7 }
+                    ]}
+                    onPress={saveChanges}
+                    disabled={saving}
                 >
 
-                    <Ionicons
-                        name="checkmark"
-                        size={21}
-                        color={COLORS.white}
-                    />
+                    {saving ? (
 
-                    <Text style={styles.saveButtonText}>
-                        Save Changes
-                    </Text>
+                        <ActivityIndicator color={COLORS.white} />
+
+                    ) : (
+
+                        <>
+                            <Ionicons
+                                name="checkmark"
+                                size={21}
+                                color={COLORS.white}
+                            />
+
+                            <Text style={styles.saveButtonText}>
+                                Save Changes
+                            </Text>
+                        </>
+
+                    )}
 
                 </TouchableOpacity>
 
@@ -168,9 +418,11 @@ export default function EditArtworkScreen() {
                     style={styles.cancelButton}
                     onPress={() => router.back()}
                 >
+
                     <Text style={styles.cancelText}>
                         Cancel
                     </Text>
+
                 </TouchableOpacity>
 
             </View>
@@ -178,6 +430,7 @@ export default function EditArtworkScreen() {
         </ScrollView>
     );
 }
+
 
 const styles = StyleSheet.create({
 
@@ -220,28 +473,39 @@ const styles = StyleSheet.create({
     },
 
     imageContainer: {
-        height: 180,
+        height: 220,
         backgroundColor: COLORS.beige,
         borderRadius: 15,
         borderWidth: 1,
-        borderStyle: "dashed",
         borderColor: COLORS.terracotta,
         alignItems: "center",
         justifyContent: "center",
-        marginBottom: 25
+        marginBottom: 25,
+        overflow: "hidden"
     },
 
-    imageText: {
-        fontSize: 15,
-        fontWeight: "600",
-        color: COLORS.dark,
-        marginTop: 10
+    artworkImage: {
+        width: "100%",
+        height: "100%",
+        position: "absolute"
     },
 
-    imageSubtext: {
-        fontSize: 12,
-        color: COLORS.gray,
-        marginTop: 5
+    changeImageButton: {
+        position: "absolute",
+        bottom: 12,
+        flexDirection: "row",
+        alignItems: "center",
+        backgroundColor: COLORS.terracotta,
+        paddingVertical: 10,
+        paddingHorizontal: 15,
+        borderRadius: 10,
+        gap: 7
+    },
+
+    changeImageText: {
+        color: COLORS.white,
+        fontSize: 13,
+        fontWeight: "600"
     },
 
     label: {
@@ -322,6 +586,19 @@ const styles = StyleSheet.create({
         color: COLORS.gray,
         fontSize: 14,
         fontWeight: "600"
+    },
+
+    loadingContainer: {
+        flex: 1,
+        backgroundColor: COLORS.cream,
+        justifyContent: "center",
+        alignItems: "center"
+    },
+
+    loadingText: {
+        color: COLORS.gray,
+        marginTop: 12,
+        fontSize: 14
     }
 
 });

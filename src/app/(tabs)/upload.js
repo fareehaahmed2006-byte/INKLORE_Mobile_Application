@@ -1,4 +1,7 @@
 import {
+    ActivityIndicator,
+    Alert,
+    Image,
     ScrollView,
     StyleSheet,
     Text,
@@ -8,7 +11,11 @@ import {
 } from "react-native";
 
 import { Ionicons } from "@expo/vector-icons";
+import { decode } from "base64-arraybuffer";
+import * as ImagePicker from "expo-image-picker";
+import { useState } from "react";
 import COLORS from "../../constants/colors";
+import { supabase } from "../../lib/supabase";
 
 const categories = [
     "Nature",
@@ -20,6 +27,144 @@ const categories = [
 ];
 
 export default function UploadScreen() {
+
+    const [image, setImage] = useState(null);
+    const [title, setTitle] = useState("");
+    const [description, setDescription] = useState("");
+    const [selectedCategory, setSelectedCategory] = useState("");
+    const [uploading, setUploading] = useState(false);
+
+    // Select image from gallery
+    const pickImage = async () => {
+
+        const permission =
+            await ImagePicker.requestMediaLibraryPermissionsAsync();
+
+        if (!permission.granted) {
+            Alert.alert(
+                "Permission Required",
+                "Please allow gallery access to choose an artwork image."
+            );
+            return;
+        }
+
+        const result = await ImagePicker.launchImageLibraryAsync({
+            mediaTypes: ["images"],
+            allowsEditing: true,
+            aspect: [1, 1],
+            quality: 0.8,
+            base64: true
+        });
+
+        if (!result.canceled) {
+            setImage(result.assets[0]);
+        }
+    };
+
+    // Upload artwork to Supabase
+    const handleUpload = async () => {
+
+        if (!image || !title.trim() || !selectedCategory) {
+            Alert.alert(
+                "Missing Information",
+                "Please select an image, enter a title and choose a category."
+            );
+            return;
+        }
+
+        try {
+            setUploading(true);
+
+            // Get logged-in user
+            const {
+                data: { user },
+                error: authError
+            } = await supabase.auth.getUser();
+
+            if (authError || !user) {
+                throw new Error("Please log in before uploading artwork.");
+            }
+
+            // Check image data
+            if (!image.base64) {
+                throw new Error("Image data is missing. Please select the image again.");
+            }
+
+            // Determine image format
+            const mimeType = image.mimeType || "image/jpeg";
+            const extension = mimeType.split("/")[1] || "jpeg";
+
+            // Create unique file name
+            const fileName = `${user.id}/${Date.now()}.${extension}`;
+
+            // Convert Base64 image into binary data
+            const imageData = decode(image.base64);
+
+            // Upload image to Supabase Storage
+            const { error: storageError } = await supabase.storage
+                .from("artwork-images")
+                .upload(fileName, imageData, {
+                    contentType: mimeType,
+                    upsert: false
+                });
+
+            if (storageError) {
+                throw storageError;
+            }
+
+            // Get public image URL
+            const { data: publicUrlData } = supabase.storage
+                .from("artwork-images")
+                .getPublicUrl(fileName);
+
+            const imageUrl = publicUrlData.publicUrl;
+
+            // Save artwork details in database
+            const { error: databaseError } = await supabase
+                .from("artworks")
+                .insert({
+                    user_id: user.id,
+                    title: title.trim(),
+                    description: description.trim(),
+                    image_url: imageUrl,
+                    category: selectedCategory
+                });
+
+            if (databaseError) {
+
+                // Remove image if database save fails
+                await supabase.storage
+                    .from("artwork-images")
+                    .remove([fileName]);
+
+                throw databaseError;
+            }
+
+            Alert.alert(
+                "Success!",
+                "Your artwork has been shared with the InkLore community."
+            );
+
+            // Clear form
+            setImage(null);
+            setTitle("");
+            setDescription("");
+            setSelectedCategory("");
+
+        } catch (error) {
+
+            console.log("Artwork upload error:", error.message);
+
+            Alert.alert(
+                "Upload Failed",
+                error.message || "Something went wrong. Please try again."
+            );
+
+        } finally {
+            setUploading(false);
+        }
+    };
+
     return (
         <ScrollView
             style={styles.container}
@@ -27,7 +172,6 @@ export default function UploadScreen() {
         >
             <View style={styles.content}>
 
-                {/* Header */}
                 <Text style={styles.smallHeading}>CREATE & SHARE</Text>
 
                 <Text style={styles.heading}>
@@ -38,25 +182,37 @@ export default function UploadScreen() {
                     Every creation has a story. Share yours with the InkLore community.
                 </Text>
 
-                {/* Image Upload Card */}
                 <Text style={styles.sectionTitle}>Artwork Image</Text>
 
-                <TouchableOpacity style={styles.uploadBox}>
-                    <View style={styles.uploadIconContainer}>
-                        <Ionicons
-                            name="cloud-upload-outline"
-                            size={35}
-                            color={COLORS.terracotta}
+                <TouchableOpacity
+                    style={styles.uploadBox}
+                    onPress={pickImage}
+                    disabled={uploading}
+                >
+                    {image ? (
+                        <Image
+                            source={{ uri: image.uri }}
+                            style={styles.imagePreview}
                         />
-                    </View>
+                    ) : (
+                        <>
+                            <View style={styles.uploadIconContainer}>
+                                <Ionicons
+                                    name="cloud-upload-outline"
+                                    size={35}
+                                    color={COLORS.terracotta}
+                                />
+                            </View>
 
-                    <Text style={styles.uploadTitle}>
-                        Upload your artwork
-                    </Text>
+                            <Text style={styles.uploadTitle}>
+                                Upload your artwork
+                            </Text>
 
-                    <Text style={styles.uploadDescription}>
-                        Choose an image of your creation
-                    </Text>
+                            <Text style={styles.uploadDescription}>
+                                Choose an image of your creation
+                            </Text>
+                        </>
+                    )}
 
                     <View style={styles.imageButton}>
                         <Ionicons
@@ -64,13 +220,13 @@ export default function UploadScreen() {
                             size={17}
                             color={COLORS.white}
                         />
+
                         <Text style={styles.imageButtonText}>
-                            Choose Image
+                            {image ? "Change Image" : "Choose Image"}
                         </Text>
                     </View>
                 </TouchableOpacity>
 
-                {/* Artwork Details */}
                 <Text style={styles.sectionTitle}>Artwork Details</Text>
 
                 <Text style={styles.label}>Artwork Title</Text>
@@ -79,6 +235,9 @@ export default function UploadScreen() {
                     style={styles.input}
                     placeholder="Give your artwork a title"
                     placeholderTextColor={COLORS.gray}
+                    value={title}
+                    onChangeText={setTitle}
+                    editable={!uploading}
                 />
 
                 <Text style={styles.label}>Description</Text>
@@ -88,34 +247,61 @@ export default function UploadScreen() {
                     placeholder="Tell us the story behind your creation..."
                     placeholderTextColor={COLORS.gray}
                     multiline
+                    value={description}
+                    onChangeText={setDescription}
+                    editable={!uploading}
                 />
 
-                {/* Category Selection */}
                 <Text style={styles.label}>Choose a Category</Text>
 
                 <View style={styles.categoryContainer}>
                     {categories.map((category) => (
                         <TouchableOpacity
                             key={category}
-                            style={styles.categoryChip}
+                            style={[
+                                styles.categoryChip,
+                                selectedCategory === category &&
+                                styles.selectedCategory
+                            ]}
+                            onPress={() => setSelectedCategory(category)}
+                            disabled={uploading}
                         >
-                            <Text style={styles.categoryText}>
+                            <Text
+                                style={[
+                                    styles.categoryText,
+                                    selectedCategory === category &&
+                                    styles.selectedCategoryText
+                                ]}
+                            >
                                 {category}
                             </Text>
                         </TouchableOpacity>
                     ))}
                 </View>
 
-                {/* Share Button */}
-                <TouchableOpacity style={styles.shareButton}>
-                    <Ionicons
-                        name="paper-plane-outline"
-                        size={19}
-                        color={COLORS.white}
-                    />
-                    <Text style={styles.shareButtonText}>
-                        Share Artwork
-                    </Text>
+                <TouchableOpacity
+                    style={[
+                        styles.shareButton,
+                        uploading && styles.disabledButton
+                    ]}
+                    onPress={handleUpload}
+                    disabled={uploading}
+                >
+                    {uploading ? (
+                        <ActivityIndicator color={COLORS.white} />
+                    ) : (
+                        <>
+                            <Ionicons
+                                name="paper-plane-outline"
+                                size={19}
+                                color={COLORS.white}
+                            />
+
+                            <Text style={styles.shareButtonText}>
+                                Share Artwork
+                            </Text>
+                        </>
+                    )}
                 </TouchableOpacity>
 
                 <Text style={styles.bottomText}>
@@ -203,6 +389,13 @@ const styles = StyleSheet.create({
         textAlign: "center",
     },
 
+    imagePreview: {
+        width: "100%",
+        height: 200,
+        borderRadius: 12,
+        resizeMode: "cover",
+    },
+
     imageButton: {
         backgroundColor: COLORS.terracotta,
         paddingVertical: 11,
@@ -259,10 +452,19 @@ const styles = StyleSheet.create({
         borderRadius: 20,
     },
 
+    selectedCategory: {
+        backgroundColor: COLORS.terracotta,
+        borderColor: COLORS.terracotta,
+    },
+
     categoryText: {
         color: COLORS.dark,
         fontSize: 13,
         fontWeight: "500",
+    },
+
+    selectedCategoryText: {
+        color: COLORS.white,
     },
 
     shareButton: {
@@ -274,6 +476,10 @@ const styles = StyleSheet.create({
         flexDirection: "row",
         gap: 10,
         marginTop: 30,
+    },
+
+    disabledButton: {
+        opacity: 0.7,
     },
 
     shareButtonText: {

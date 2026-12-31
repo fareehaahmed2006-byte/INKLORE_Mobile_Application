@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import {
+    ActivityIndicator,
     Image,
     ScrollView,
     StyleSheet,
@@ -13,48 +14,66 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import COLORS from "../constants/colors";
+import { supabase } from "../lib/supabase";
 
 export default function SearchScreen() {
 
     const router = useRouter();
+
     const [searchText, setSearchText] = useState("");
+    const [artworks, setArtworks] = useState([]);
+    const [loading, setLoading] = useState(true);
 
-    const artworks = [
-        {
-            id: 5,
-            title: "Into the Woods",
-            artist: "Emma",
-            category: "Nature",
-            image: "https://images.unsplash.com/photo-1448375240586-882707db888b?w=600"
-        },
-        {
-            id: 6,
-            title: "Mountain Dreams",
-            artist: "Olivia",
-            category: "Nature",
-            image: "https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?w=600"
-        },
-        {
-            id: 7,
-            title: "Floral Beauty",
-            artist: "Sophia",
-            category: "Flowers",
-            image: "https://images.unsplash.com/photo-1490750967868-88aa4486c946?w=600"
-        },
-        {
-            id: 8,
-            title: "Pencil Sketch",
-            artist: "Mia",
-            category: "Sketch",
-            image: "https://images.unsplash.com/photo-1513364776144-60967b0f800f?w=600"
+    useEffect(() => {
+        fetchArtworks();
+    }, []);
+
+    const fetchArtworks = async () => {
+
+        try {
+
+            setLoading(true);
+
+            const { data, error } = await supabase
+                .from("artworks")
+                .select(`
+                    id,
+                    title,
+                    image_url,
+                    category,
+                    profiles (
+                        full_name
+                    )
+                `)
+                .order("created_at", { ascending: false });
+
+            if (error) {
+                throw error;
+            }
+
+            setArtworks(data || []);
+
+        } catch (error) {
+
+            console.log("Search loading error:", error.message);
+
+        } finally {
+            setLoading(false);
         }
-    ];
+    };
 
-    const filteredArtworks = artworks.filter((artwork) =>
-        artwork.title.toLowerCase().includes(searchText.toLowerCase()) ||
-        artwork.artist.toLowerCase().includes(searchText.toLowerCase()) ||
-        artwork.category.toLowerCase().includes(searchText.toLowerCase())
-    );
+    const filteredArtworks = artworks.filter((artwork) => {
+
+        const artist = artwork.profiles?.full_name || "";
+
+        const search = searchText.toLowerCase().trim();
+
+        return (
+            artwork.title?.toLowerCase().includes(search) ||
+            artist.toLowerCase().includes(search) ||
+            artwork.category?.toLowerCase().includes(search)
+        );
+    });
 
     return (
         <View style={styles.container}>
@@ -78,7 +97,6 @@ export default function SearchScreen() {
                 <View style={{ width: 42 }} />
 
             </View>
-
 
             {/* SEARCH INPUT */}
             <View style={styles.searchContainer}>
@@ -111,7 +129,6 @@ export default function SearchScreen() {
 
             </View>
 
-
             {/* RESULTS */}
             <ScrollView
                 showsVerticalScrollIndicator={false}
@@ -122,7 +139,15 @@ export default function SearchScreen() {
                     {searchText ? "Search Results" : "Discover Artwork"}
                 </Text>
 
-                {filteredArtworks.length > 0 ? (
+                {loading ? (
+
+                    <ActivityIndicator
+                        size="large"
+                        color={COLORS.terracotta}
+                        style={{ marginTop: 50 }}
+                    />
+
+                ) : filteredArtworks.length > 0 ? (
 
                     <View style={styles.artworkGrid}>
 
@@ -132,26 +157,31 @@ export default function SearchScreen() {
                                 key={artwork.id}
                                 style={styles.artworkCard}
                                 activeOpacity={0.8}
-                                onPress={() => router.push(`/artwork/${artwork.id}`)}
+                                onPress={() =>
+                                    router.push(`/artwork/${artwork.id}`)
+                                }
                             >
 
                                 <Image
-                                    source={{ uri: artwork.image }}
+                                    source={{ uri: artwork.image_url }}
                                     style={styles.artworkImage}
                                 />
 
                                 <View style={styles.artworkInfo}>
 
-                                    <Text style={styles.artworkTitle}>
+                                    <Text
+                                        style={styles.artworkTitle}
+                                        numberOfLines={1}
+                                    >
                                         {artwork.title}
                                     </Text>
 
                                     <Text style={styles.artistName}>
-                                        By {artwork.artist}
+                                        By {artwork.profiles?.full_name || "Artist"}
                                     </Text>
 
                                     <Text style={styles.category}>
-                                        {artwork.category}
+                                        {artwork.category || "Artwork"}
                                     </Text>
 
                                 </View>
@@ -189,7 +219,6 @@ export default function SearchScreen() {
         </View>
     );
 }
-
 
 const styles = StyleSheet.create({
 

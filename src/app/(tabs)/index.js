@@ -1,5 +1,7 @@
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
+import { useCallback, useState } from "react";
 import {
+    ActivityIndicator,
     Image,
     ScrollView,
     StyleSheet,
@@ -10,36 +12,63 @@ import {
 
 import { Ionicons } from "@expo/vector-icons";
 import COLORS from "../../constants/colors";
+import { supabase } from "../../lib/supabase";
 
 export default function HomeScreen() {
 
     const router = useRouter();
 
-    const categories = [
-    { name: "Nature", icon: "leaf-outline" },
-    { name: "Animals", icon: "paw-outline" },
-    { name: "Flowers", icon: "flower-outline" },
-    { name: "Buildings", icon: "business-outline" },
-    { name: "Sketch", icon: "pencil-outline" },
-];
+    const [artworks, setArtworks] = useState([]);
+    const [loading, setLoading] = useState(true);
 
-    const artworks = [
-        {
-            title: "Morning Serenity",
-            artist: "By Emma",
-            image: "https://images.unsplash.com/photo-1470252649378-9c29740c9fa8?w=600"
-        },
-        {
-            title: "Quiet Moments",
-            artist: "By Olivia",
-            image: "https://images.unsplash.com/photo-1441974231531-c6227db76b6e?w=600"
-        },
-        {
-            title: "Nature's Beauty",
-            artist: "By Sophia",
-            image: "https://images.unsplash.com/photo-1470770841072-f978cf4d019e?w=600"
-        },
+    const categories = [
+        { name: "Nature", icon: "leaf-outline" },
+        { name: "Animals", icon: "paw-outline" },
+        { name: "Flowers", icon: "flower-outline" },
+        { name: "Buildings", icon: "business-outline" },
+        { name: "Sketch", icon: "pencil-outline" },
     ];
+
+    // FETCH RECENT ARTWORKS FROM SUPABASE
+    useFocusEffect(
+        useCallback(() => {
+
+            const fetchArtworks = async () => {
+
+                try {
+                    setLoading(true);
+
+                    const { data, error } = await supabase
+                        .from("artworks")
+                        .select(`
+                            id,
+                            title,
+                            image_url,
+                            category,
+                            created_at,
+                            profiles(full_name)
+                        `)
+                        .order("created_at", { ascending: false })
+                        .limit(10);
+
+                    if (error) {
+                        throw error;
+                    }
+
+                    setArtworks(data || []);
+
+                } catch (error) {
+                    console.log("Home artworks error:", error.message);
+                    setArtworks([]);
+                } finally {
+                    setLoading(false);
+                }
+            };
+
+            fetchArtworks();
+
+        }, [])
+    );
 
     return (
         <ScrollView
@@ -101,9 +130,7 @@ export default function HomeScreen() {
                     color={COLORS.gray}
                 />
 
-                <Text
-                    style={styles.searchInput}
-                >
+                <Text style={styles.searchInput}>
                     Search artworks, artists...
                 </Text>
 
@@ -114,15 +141,17 @@ export default function HomeScreen() {
             <View style={styles.sectionHeader}>
                 <Text style={styles.sectionTitle}>Featured Artwork</Text>
 
-                <TouchableOpacity>
+                <TouchableOpacity
+                    onPress={() => router.push("/explore")}
+                >
                     <Text style={styles.seeAll}>See all</Text>
                 </TouchableOpacity>
             </View>
 
             <TouchableOpacity
                 style={styles.featuredCard}
-                    activeOpacity={0.9}
-                    onPress={() => router.push("/artwork/1")}
+                activeOpacity={0.9}
+                onPress={() => router.push("/artwork/1")}
             >
 
                 <Image
@@ -163,7 +192,9 @@ export default function HomeScreen() {
             <View style={styles.sectionHeader}>
                 <Text style={styles.sectionTitle}>Explore Categories</Text>
 
-                <TouchableOpacity>
+                <TouchableOpacity
+                    onPress={() => router.push("/explore")}
+                >
                     <Text style={styles.seeAll}>Explore</Text>
                 </TouchableOpacity>
             </View>
@@ -175,6 +206,7 @@ export default function HomeScreen() {
                     <TouchableOpacity
                         key={category.name}
                         style={styles.categoryCard}
+                        onPress={() => router.push("/explore")}
                     >
 
                         <View style={styles.categoryIcon}>
@@ -200,44 +232,84 @@ export default function HomeScreen() {
             <View style={styles.sectionHeader}>
                 <Text style={styles.sectionTitle}>Recently Inspired</Text>
 
-                <TouchableOpacity>
+                <TouchableOpacity
+                    onPress={() => router.push("/explore")}
+                >
                     <Text style={styles.seeAll}>See all</Text>
                 </TouchableOpacity>
             </View>
 
-            <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.artworkList}
-            >
+            {loading ? (
 
-                {artworks.map((artwork, index) => (
+                <ActivityIndicator
+                    size="large"
+                    color={COLORS.terracotta}
+                    style={{ marginVertical: 30 }}
+                />
 
-                    <TouchableOpacity
-                        key={index}
-                        style={styles.artworkCard}
-                        activeOpacity={0.8}
-                        onPress={() => router.push(`/artwork/${index + 2}`)}
-                    >
+            ) : artworks.length === 0 ? (
 
-                        <Image
-                            source={{ uri: artwork.image }}
-                            style={styles.artworkImage}
-                        />
+                <View style={styles.emptyContainer}>
+                    <Ionicons
+                        name="images-outline"
+                        size={35}
+                        color={COLORS.gray}
+                    />
 
-                        <Text style={styles.artworkTitle}>
-                            {artwork.title}
-                        </Text>
+                    <Text style={styles.emptyText}>
+                        No artworks available yet.
+                    </Text>
 
-                        <Text style={styles.artworkArtist}>
-                            {artwork.artist}
-                        </Text>
+                    <Text style={styles.emptySubtext}>
+                        Be the first to share your creativity!
+                    </Text>
+                </View>
 
-                    </TouchableOpacity>
+            ) : (
 
-                ))}
+                <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={styles.artworkList}
+                >
 
-            </ScrollView>
+                    {artworks.map((artwork) => (
+
+                        <TouchableOpacity
+                            key={artwork.id}
+                            style={styles.artworkCard}
+                            activeOpacity={0.8}
+                            onPress={() =>
+                                router.push(`/artwork/${artwork.id}`)
+                            }
+                        >
+
+                            <Image
+                                source={{ uri: artwork.image_url }}
+                                style={styles.artworkImage}
+                            />
+
+                            <Text
+                                style={styles.artworkTitle}
+                                numberOfLines={1}
+                            >
+                                {artwork.title}
+                            </Text>
+
+                            <Text
+                                style={styles.artworkArtist}
+                                numberOfLines={1}
+                            >
+                                By {artwork.profiles?.full_name || "InkLore Artist"}
+                            </Text>
+
+                        </TouchableOpacity>
+
+                    ))}
+
+                </ScrollView>
+
+            )}
 
 
             {/* BOTTOM MESSAGE */}
@@ -488,6 +560,27 @@ const styles = StyleSheet.create({
         color: COLORS.gray,
         marginHorizontal: 11,
         marginTop: 4,
+    },
+
+    emptyContainer: {
+        alignItems: "center",
+        paddingVertical: 25,
+        marginHorizontal: 22,
+        backgroundColor: COLORS.white,
+        borderRadius: 13,
+    },
+
+    emptyText: {
+        fontSize: 15,
+        fontWeight: "600",
+        color: COLORS.dark,
+        marginTop: 10,
+    },
+
+    emptySubtext: {
+        fontSize: 12,
+        color: COLORS.gray,
+        marginTop: 5,
     },
 
     bottomMessage: {

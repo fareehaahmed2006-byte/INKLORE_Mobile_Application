@@ -1,4 +1,6 @@
 import {
+    ActivityIndicator,
+    Alert,
     Image,
     ScrollView,
     StyleSheet,
@@ -8,12 +10,20 @@ import {
 } from "react-native";
 
 import { Ionicons } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
+
+import { useFocusEffect, useRouter } from "expo-router";
+import { useCallback, useState } from "react";
 import COLORS from "../../constants/colors";
+import { supabase } from "../../lib/supabase";
 
 export default function ExploreScreen() {
 
     const router = useRouter();
+
+    const [artworks, setArtworks] = useState([]);
+    const [savedIds, setSavedIds] = useState([]);
+    const [loading, setLoading] = useState(true);
+    const [selectedCategory, setSelectedCategory] = useState(null);
 
     const categories = [
         { name: "Nature", icon: "leaf-outline" },
@@ -24,28 +34,156 @@ export default function ExploreScreen() {
         { name: "Objects", icon: "cube-outline" },
     ];
 
-    const artworks = [
-        {
-            title: "Into the Woods",
-            artist: "By Emma",
-            image: "https://images.unsplash.com/photo-1448375240586-882707db888b?w=600"
-        },
-        {
-            title: "Mountain Dreams",
-            artist: "By Olivia",
-            image: "https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?w=600"
-        },
-        {
-            title: "Floral Beauty",
-            artist: "By Sophia",
-            image: "https://images.unsplash.com/photo-1490750967868-88aa4486c946?w=600"
-        },
-        {
-            title: "Pencil Sketch",
-            artist: "By Mia",
-            image: "https://images.unsplash.com/photo-1513364776144-60967b0f800f?w=600"
-        },
-    ];
+    const fetchArtworks = async () => {
+
+        try {
+            setLoading(true);
+
+            const { data, error } = await supabase
+                .from("artworks")
+                .select(`
+                    id,
+                    title,
+                    image_url,
+                    category,
+                    profiles (
+                        full_name
+                    )
+                `)
+                .order("created_at", { ascending: false });
+
+            if (error) {
+                throw error;
+            }
+
+            setArtworks(data || []);
+
+            const {
+                data: { user }
+            } = await supabase.auth.getUser();
+
+            if (user) {
+
+                const { data: savedData, error: savedError } =
+                    await supabase
+                        .from("saved_artworks")
+                        .select("artwork_id")
+                        .eq("user_id", user.id);
+
+                if (savedError) {
+                    throw savedError;
+                }
+
+                setSavedIds(
+                    (savedData || []).map(item => item.artwork_id)
+                );
+            }
+
+        } catch (error) {
+
+            console.log("Explore loading error:", error.message);
+
+            Alert.alert(
+                "Error",
+                "Could not load artworks. Please try again."
+            );
+
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    useFocusEffect(
+        useCallback(() => {
+            fetchArtworks();
+        }, [])
+    );
+
+    // FILTER ARTWORKS BY CATEGORY
+    const filteredArtworks = selectedCategory
+        ? artworks.filter(
+            artwork =>
+                artwork.category?.toLowerCase() ===
+                selectedCategory.toLowerCase()
+        )
+        : artworks;
+
+    // SELECT CATEGORY
+    const handleCategoryPress = (categoryName) => {
+        setSelectedCategory(previous =>
+            previous === categoryName ? null : categoryName
+        );
+    };
+
+    // SHOW ALL ARTWORKS
+    const showAllArtworks = () => {
+        setSelectedCategory(null);
+    };
+
+    const toggleSave = async (artworkId) => {
+
+        try {
+
+            const {
+                data: { user },
+                error: authError
+            } = await supabase.auth.getUser();
+
+            if (authError || !user) {
+                Alert.alert(
+                    "Login Required",
+                    "Please log in to save artworks."
+                );
+                return;
+            }
+
+            const isSaved = savedIds.includes(artworkId);
+
+            if (isSaved) {
+
+                const { error } = await supabase
+                    .from("saved_artworks")
+                    .delete()
+                    .eq("user_id", user.id)
+                    .eq("artwork_id", artworkId);
+
+                if (error) {
+                    throw error;
+                }
+
+                setSavedIds(previous =>
+                    previous.filter(id => id !== artworkId)
+                );
+
+            } else {
+
+                const { error } = await supabase
+                    .from("saved_artworks")
+                    .insert({
+                        user_id: user.id,
+                        artwork_id: artworkId
+                    });
+
+                if (error) {
+                    throw error;
+                }
+
+                setSavedIds(previous => [
+                    ...previous,
+                    artworkId
+                ]);
+            }
+
+        } catch (error) {
+
+            console.log("Save artwork error:", error.message);
+
+            Alert.alert(
+                "Error",
+                error.message || "Could not update saved artwork."
+            );
+        }
+    };
 
     return (
         <ScrollView
@@ -61,7 +199,6 @@ export default function ExploreScreen() {
                     Discover art, creativity and inspiration.
                 </Text>
             </View>
-
 
             {/* SEARCH */}
             <TouchableOpacity
@@ -80,7 +217,6 @@ export default function ExploreScreen() {
                 </Text>
             </TouchableOpacity>
 
-
             {/* CATEGORIES */}
             <View style={styles.sectionHeader}>
                 <Text style={styles.sectionTitle}>
@@ -94,10 +230,22 @@ export default function ExploreScreen() {
 
                     <TouchableOpacity
                         key={category.name}
-                        style={styles.categoryCard}
+                        style={[
+                            styles.categoryCard,
+                            selectedCategory === category.name &&
+                            styles.selectedCategoryCard
+                        ]}
+                        onPress={() =>
+                            handleCategoryPress(category.name)
+                        }
+                        activeOpacity={0.8}
                     >
 
-                        <View style={styles.iconContainer}>
+                        <View style={[
+                            styles.iconContainer,
+                            selectedCategory === category.name &&
+                            styles.selectedIconContainer
+                        ]}>
                             <Ionicons
                                 name={category.icon}
                                 size={27}
@@ -105,14 +253,22 @@ export default function ExploreScreen() {
                             />
                         </View>
 
-                        <Text style={styles.categoryName}>
+                        <Text style={[
+                            styles.categoryName,
+                            selectedCategory === category.name &&
+                            styles.selectedCategoryName
+                        ]}>
                             {category.name}
                         </Text>
 
                         <Ionicons
-                            name="chevron-forward"
-                            size={16}
-                            color={COLORS.gray}
+                            name={
+                                selectedCategory === category.name
+                                    ? "checkmark-circle"
+                                    : "chevron-forward"
+                            }
+                            size={18}
+                            color={COLORS.terracotta}
                         />
 
                     </TouchableOpacity>
@@ -121,62 +277,117 @@ export default function ExploreScreen() {
 
             </View>
 
-
-            {/* TRENDING */}
+            {/* ARTWORK SECTION HEADER */}
             <View style={styles.sectionHeader}>
                 <View>
                     <Text style={styles.sectionTitle}>
-                        Trending Artwork
+                        {selectedCategory
+                            ? `${selectedCategory} Artworks`
+                            : "Trending Artwork"}
                     </Text>
 
                     <Text style={styles.sectionSubtitle}>
-                        Art everyone is loving.
+                        {selectedCategory
+                            ? "Discover artworks in this category."
+                            : "Art everyone is loving."}
                     </Text>
                 </View>
 
-                <TouchableOpacity>
-                    <Text style={styles.seeAll}>See all</Text>
-                </TouchableOpacity>
+                {selectedCategory ? (
+                    <TouchableOpacity onPress={showAllArtworks}>
+                        <Text style={styles.seeAll}>See all</Text>
+                    </TouchableOpacity>
+                ) : (
+                    <Text style={styles.seeAll}>
+                        {artworks.length} Artworks
+                    </Text>
+                )}
             </View>
 
-
             {/* ARTWORK CARDS */}
-            <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.artworkList}
-            >
+            {loading ? (
 
-                {artworks.map((artwork, index) => (
+                <ActivityIndicator
+                    size="large"
+                    color={COLORS.terracotta}
+                    style={{ marginVertical: 35 }}
+                />
 
-                    <TouchableOpacity
-                        key={index}
-                        style={styles.artworkCard}
-                        activeOpacity={0.8}
-                        onPress={() => router.push(`/artwork/${index + 5}`)}
-                    >
+            ) : filteredArtworks.length === 0 ? (
 
-                        <Image
-                            source={{ uri: artwork.image }}
-                            style={styles.artworkImage}
-                        />
+                <Text style={styles.emptyText}>
+                    {selectedCategory
+                        ? `No artworks available in ${selectedCategory} yet.`
+                        : "No artworks available yet."}
+                </Text>
 
-                        <View style={styles.artworkInfo}>
-                            <Text style={styles.artworkTitle}>
-                                {artwork.title}
-                            </Text>
+            ) : (
 
-                            <Text style={styles.artistName}>
-                                {artwork.artist}
-                            </Text>
+                <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={styles.artworkList}
+                >
+
+                    {filteredArtworks.map((artwork) => (
+
+                        <View
+                            key={artwork.id}
+                            style={styles.artworkCard}
+                        >
+
+                            <TouchableOpacity
+                                activeOpacity={0.8}
+                                onPress={() =>
+                                    router.push(`/artwork/${artwork.id}`)
+                                }
+                            >
+
+                                <Image
+                                    source={{ uri: artwork.image_url }}
+                                    style={styles.artworkImage}
+                                />
+
+                                <View style={styles.artworkInfo}>
+
+                                    <Text
+                                        style={styles.artworkTitle}
+                                        numberOfLines={1}
+                                    >
+                                        {artwork.title}
+                                    </Text>
+
+                                    <Text style={styles.artistName}>
+                                        By {artwork.profiles?.full_name || "Artist"}
+                                    </Text>
+
+                                </View>
+
+                            </TouchableOpacity>
+
+                            {/* SAVE BUTTON */}
+                            <TouchableOpacity
+                                style={styles.heartButton}
+                                onPress={() => toggleSave(artwork.id)}
+                            >
+                                <Ionicons
+                                    name={
+                                        savedIds.includes(artwork.id)
+                                            ? "heart"
+                                            : "heart-outline"
+                                    }
+                                    size={22}
+                                    color={COLORS.terracotta}
+                                />
+                            </TouchableOpacity>
+
                         </View>
 
-                    </TouchableOpacity>
+                    ))}
 
-                ))}
+                </ScrollView>
 
-            </ScrollView>
-
+            )}
 
             {/* INSPIRATION BANNER */}
             <View style={styles.banner}>
@@ -203,7 +414,6 @@ export default function ExploreScreen() {
         </ScrollView>
     );
 }
-
 
 const styles = StyleSheet.create({
 
@@ -286,6 +496,12 @@ const styles = StyleSheet.create({
         borderColor: COLORS.border,
     },
 
+    selectedCategoryCard: {
+        backgroundColor: COLORS.beige,
+        borderColor: COLORS.terracotta,
+        borderWidth: 1.5,
+    },
+
     iconContainer: {
         width: 45,
         height: 45,
@@ -296,11 +512,20 @@ const styles = StyleSheet.create({
         marginRight: 14,
     },
 
+    selectedIconContainer: {
+        backgroundColor: COLORS.white,
+    },
+
     categoryName: {
         flex: 1,
         fontSize: 15,
         fontWeight: "600",
         color: COLORS.dark,
+    },
+
+    selectedCategoryName: {
+        color: COLORS.terracotta,
+        fontWeight: "bold",
     },
 
     seeAll: {
@@ -320,6 +545,7 @@ const styles = StyleSheet.create({
         borderRadius: 13,
         overflow: "hidden",
         marginRight: 15,
+        position: "relative",
     },
 
     artworkImage: {
@@ -341,6 +567,26 @@ const styles = StyleSheet.create({
         fontSize: 12,
         color: COLORS.gray,
         marginTop: 5,
+    },
+
+    heartButton: {
+        position: "absolute",
+        top: 10,
+        right: 10,
+        backgroundColor: COLORS.white,
+        width: 36,
+        height: 36,
+        borderRadius: 18,
+        justifyContent: "center",
+        alignItems: "center",
+    },
+
+    emptyText: {
+        textAlign: "center",
+        color: COLORS.gray,
+        marginVertical: 35,
+        marginHorizontal: 22,
+        fontSize: 14,
     },
 
     banner: {

@@ -1,4 +1,6 @@
 import {
+    Alert,
+    Image,
     ScrollView,
     StyleSheet,
     Text,
@@ -6,96 +8,333 @@ import {
     View
 } from "react-native";
 
+import { useFocusEffect, useRouter } from "expo-router";
+import { useCallback, useState } from "react";
+
 import { Ionicons } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
 import COLORS from "../../constants/colors";
+import { supabase } from "../../lib/supabase";
 
 export default function ProfileScreen() {
 
-        const router = useRouter();
+    const router = useRouter();
+
+    const [fullName, setFullName] = useState("");
+    const [email, setEmail] = useState("");
+    const [bio, setBio] = useState("");
+    const [avatarUrl, setAvatarUrl] = useState(null);
+    const [loading, setLoading] = useState(true);
+    const [isAdmin, setIsAdmin] = useState(false);
+
+    const [artworkCount, setArtworkCount] = useState(0);
+    const [savedCount, setSavedCount] = useState(0);
+
+    useFocusEffect(
+        useCallback(() => {
+
+            let isActive = true;
+
+            const fetchProfile = async () => {
+
+                try {
+
+                    setLoading(true);
+
+                    const {
+                        data: { user },
+                        error: authError
+                    } = await supabase.auth.getUser();
+
+                    if (authError || !user) {
+                        return;
+                    }
+
+                    const [
+                        profileResult,
+                        artworkResult,
+                        savedResult
+                    ] = await Promise.all([
+
+                        supabase
+                            .from("profiles")
+                            .select("full_name, bio, avatar_url, role")
+                            .eq("id", user.id)
+                            .single(),
+
+                        supabase
+                            .from("artworks")
+                            .select("*", {
+                                count: "exact",
+                                head: true
+                            })
+                            .eq("user_id", user.id),
+
+                        supabase
+                            .from("saved_artworks")
+                            .select("*", {
+                                count: "exact",
+                                head: true
+                            })
+                            .eq("user_id", user.id)
+
+                    ]);
+
+                    if (!isActive) return;
+
+                    if (profileResult.error) {
+
+                        console.log(
+                            "Profile error:",
+                            profileResult.error.message
+                        );
+
+                        setIsAdmin(false);
+
+                    } else {
+
+                        setFullName(
+                            profileResult.data.full_name || ""
+                        );
+
+                        setBio(
+                            profileResult.data.bio || ""
+                        );
+
+                        setAvatarUrl(
+                            profileResult.data.avatar_url || null
+                        );
+
+                        setIsAdmin(
+                            profileResult.data.role === "admin"
+                        );
+                    }
+
+                    if (artworkResult.error) {
+
+                        console.log(
+                            "Artwork count error:",
+                            artworkResult.error.message
+                        );
+
+                    } else {
+
+                        setArtworkCount(artworkResult.count || 0);
+                    }
+
+                    if (savedResult.error) {
+
+                        console.log(
+                            "Saved count error:",
+                            savedResult.error.message
+                        );
+
+                    } else {
+
+                        setSavedCount(savedResult.count || 0);
+                    }
+
+                    setEmail(user.email || "");
+
+                } catch (error) {
+
+                    console.log(
+                        "Error fetching profile:",
+                        error.message
+                    );
+
+                    if (isActive) {
+                        setIsAdmin(false);
+                    }
+
+                } finally {
+
+                    if (isActive) {
+                        setLoading(false);
+                    }
+
+                }
+            };
+
+            fetchProfile();
+
+            return () => {
+                isActive = false;
+            };
+
+        }, [])
+    );
+
+    // LOGOUT
+    const handleLogout = () => {
+
+        Alert.alert(
+            "Log Out",
+            "Are you sure you want to log out?",
+            [
+                {
+                    text: "Cancel",
+                    style: "cancel"
+                },
+                {
+                    text: "Log Out",
+                    style: "destructive",
+                    onPress: async () => {
+
+                        const { error } =
+                            await supabase.auth.signOut();
+
+                        if (error) {
+                            Alert.alert(
+                                "Logout Failed",
+                                error.message
+                            );
+                            return;
+                        }
+
+                        router.replace("/auth/login");
+                    }
+                }
+            ]
+        );
+    };
 
     return (
+
         <ScrollView
             style={styles.container}
             showsVerticalScrollIndicator={false}
         >
+
             <View style={styles.content}>
 
-                {/* Header */}
-                <Text style={styles.smallHeading}>YOUR SPACE</Text>
-                <Text style={styles.heading}>My Profile</Text>
+                <Text style={styles.smallHeading}>
+                    YOUR SPACE
+                </Text>
 
-                {/* Profile Card */}
+                <Text style={styles.heading}>
+                    My Profile
+                </Text>
+
+                {/* PROFILE CARD */}
                 <View style={styles.profileCard}>
 
                     <View style={styles.avatarContainer}>
+
                         <View style={styles.avatar}>
-                            <Text style={styles.avatarText}>A</Text>
+
+                            {avatarUrl ? (
+
+                                <Image
+                                    source={{ uri: avatarUrl }}
+                                    style={styles.avatarImage}
+                                />
+
+                            ) : (
+
+                                <Text style={styles.avatarText}>
+                                    {fullName
+                                        ? fullName.charAt(0).toUpperCase()
+                                        : "A"}
+                                </Text>
+
+                            )}
+
                         </View>
 
-                        <View style={styles.editIcon}>
+                        <TouchableOpacity
+                            style={styles.editIcon}
+                            onPress={() => router.push("/edit-profile")}
+                        >
                             <Ionicons
                                 name="pencil"
                                 size={14}
                                 color={COLORS.white}
                             />
-                        </View>
+                        </TouchableOpacity>
+
                     </View>
 
-                    <Text style={styles.name}>Art Enthusiast</Text>
+                    <Text style={styles.name}>
+                        {loading
+                            ? "Loading..."
+                            : fullName || "InkLore User"}
+                    </Text>
 
                     <Text style={styles.email}>
-                        user@example.com
+                        {email}
                     </Text>
 
                     <Text style={styles.bio}>
-                        Exploring creativity, one artwork at a time.
+                        {bio ||
+                            "Exploring creativity, one artwork at a time."}
                     </Text>
 
                     <View style={styles.memberBadge}>
+
                         <Ionicons
                             name="color-palette-outline"
                             size={15}
                             color={COLORS.terracotta}
                         />
+
                         <Text style={styles.memberText}>
                             InkLore Member
                         </Text>
+
                     </View>
 
                 </View>
 
-                {/* Statistics */}
+                {/* STATISTICS */}
                 <View style={styles.statsContainer}>
 
                     <TouchableOpacity
                         style={styles.stat}
                         onPress={() => router.push("/my-artworks")}
                     >
+
                         <Ionicons
                             name="images-outline"
                             size={22}
                             color={COLORS.terracotta}
                         />
-                        <Text style={styles.statNumber}>0</Text>
-                        <Text style={styles.statLabel}>Artworks</Text>
+
+                        <Text style={styles.statNumber}>
+                            {artworkCount}
+                        </Text>
+
+                        <Text style={styles.statLabel}>
+                            Artworks
+                        </Text>
+
                     </TouchableOpacity>
 
                     <View style={styles.divider} />
 
-                    <View style={styles.stat}>
+                    <TouchableOpacity
+                        style={styles.stat}
+                        onPress={() => router.push("/(tabs)/saved")}
+                    >
+
                         <Ionicons
                             name="heart-outline"
                             size={22}
                             color={COLORS.terracotta}
                         />
-                        <Text style={styles.statNumber}>0</Text>
-                        <Text style={styles.statLabel}>Saved</Text>
-                    </View>
+
+                        <Text style={styles.statNumber}>
+                            {savedCount}
+                        </Text>
+
+                        <Text style={styles.statLabel}>
+                            Saved
+                        </Text>
+
+                    </TouchableOpacity>
 
                 </View>
 
-                {/* Account Settings */}
+                {/* ACCOUNT SETTINGS */}
                 <Text style={styles.sectionTitle}>
                     Account Settings
                 </Text>
@@ -106,7 +345,9 @@ export default function ProfileScreen() {
                         style={styles.setting}
                         onPress={() => router.push("/edit-profile")}
                     >
+
                         <View style={styles.settingLeft}>
+
                             <View style={styles.settingIcon}>
                                 <Ionicons
                                     name="person-outline"
@@ -114,9 +355,11 @@ export default function ProfileScreen() {
                                     color={COLORS.terracotta}
                                 />
                             </View>
+
                             <Text style={styles.settingText}>
                                 Edit Profile
                             </Text>
+
                         </View>
 
                         <Ionicons
@@ -124,16 +367,18 @@ export default function ProfileScreen() {
                             size={19}
                             color={COLORS.gray}
                         />
+
                     </TouchableOpacity>
 
                     <View style={styles.separator} />
-
 
                     <TouchableOpacity
                         style={styles.setting}
                         onPress={() => router.push("/settings")}
                     >
+
                         <View style={styles.settingLeft}>
+
                             <View style={styles.settingIcon}>
                                 <Ionicons
                                     name="settings-outline"
@@ -145,6 +390,7 @@ export default function ProfileScreen() {
                             <Text style={styles.settingText}>
                                 Settings
                             </Text>
+
                         </View>
 
                         <Ionicons
@@ -152,6 +398,7 @@ export default function ProfileScreen() {
                             size={19}
                             color={COLORS.gray}
                         />
+
                     </TouchableOpacity>
 
                     <View style={styles.separator} />
@@ -160,7 +407,9 @@ export default function ProfileScreen() {
                         style={styles.setting}
                         onPress={() => router.push("/about")}
                     >
+
                         <View style={styles.settingLeft}>
+
                             <View style={styles.settingIcon}>
                                 <Ionicons
                                     name="information-circle-outline"
@@ -168,9 +417,11 @@ export default function ProfileScreen() {
                                     color={COLORS.terracotta}
                                 />
                             </View>
+
                             <Text style={styles.settingText}>
                                 About InkLore
                             </Text>
+
                         </View>
 
                         <Ionicons
@@ -178,6 +429,7 @@ export default function ProfileScreen() {
                             size={19}
                             color={COLORS.gray}
                         />
+
                     </TouchableOpacity>
 
                     <View style={styles.separator} />
@@ -186,7 +438,9 @@ export default function ProfileScreen() {
                         style={styles.setting}
                         onPress={() => router.push("/help-support")}
                     >
+
                         <View style={styles.settingLeft}>
+
                             <View style={styles.settingIcon}>
                                 <Ionicons
                                     name="help-circle-outline"
@@ -194,9 +448,11 @@ export default function ProfileScreen() {
                                     color={COLORS.terracotta}
                                 />
                             </View>
+
                             <Text style={styles.settingText}>
                                 Help & Support
                             </Text>
+
                         </View>
 
                         <Ionicons
@@ -204,47 +460,65 @@ export default function ProfileScreen() {
                             size={19}
                             color={COLORS.gray}
                         />
+
                     </TouchableOpacity>
 
-                    <View style={styles.separator} />
+                    {/* ADMIN DASHBOARD - ADMINS ONLY */}
+                    {isAdmin && (
 
-                    <TouchableOpacity
-                        style={styles.setting}
-                        onPress={() => router.push("/admin/dashboard")}
-                    >
-                        <View style={styles.settingLeft}>
-                            <View style={styles.settingIcon}>
+                        <>
+                            <View style={styles.separator} />
+
+                            <TouchableOpacity
+                                style={styles.setting}
+                                onPress={() => router.push("/admin/dashboard")}
+                            >
+
+                                <View style={styles.settingLeft}>
+
+                                    <View style={styles.settingIcon}>
+                                        <Ionicons
+                                            name="grid-outline"
+                                            size={20}
+                                            color={COLORS.terracotta}
+                                        />
+                                    </View>
+
+                                    <Text style={styles.settingText}>
+                                        Admin Dashboard
+                                    </Text>
+
+                                </View>
+
                                 <Ionicons
-                                    name="grid-outline"
-                                    size={20}
-                                    color={COLORS.terracotta}
+                                    name="chevron-forward"
+                                    size={19}
+                                    color={COLORS.gray}
                                 />
-                            </View>
 
-                            <Text style={styles.settingText}>
-                                Admin Dashboard
-                            </Text>
-                        </View>
+                            </TouchableOpacity>
+                        </>
 
-                        <Ionicons
-                            name="chevron-forward"
-                            size={19}
-                            color={COLORS.gray}
-                        />
-                    </TouchableOpacity>
+                    )}
 
                 </View>
 
-                {/* Logout */}
-                <TouchableOpacity style={styles.logoutButton}>
+                {/* LOGOUT */}
+                <TouchableOpacity
+                    style={styles.logoutButton}
+                    onPress={handleLogout}
+                >
+
                     <Ionicons
                         name="log-out-outline"
                         size={20}
                         color={COLORS.terracotta}
                     />
+
                     <Text style={styles.logoutText}>
                         Log Out
                     </Text>
+
                 </TouchableOpacity>
 
                 <Text style={styles.footer}>
@@ -256,6 +530,7 @@ export default function ProfileScreen() {
                 </Text>
 
             </View>
+
         </ScrollView>
     );
 }
@@ -308,6 +583,13 @@ const styles = StyleSheet.create({
         alignItems: "center",
         borderWidth: 3,
         borderColor: COLORS.cream,
+        overflow: "hidden",
+    },
+
+    avatarImage: {
+        width: "100%",
+        height: "100%",
+        borderRadius: 50,
     },
 
     avatarText: {

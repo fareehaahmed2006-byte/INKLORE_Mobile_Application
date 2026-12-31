@@ -1,4 +1,6 @@
 import {
+    ActivityIndicator,
+    Alert,
     Image,
     ScrollView,
     StyleSheet,
@@ -9,85 +11,177 @@ import {
 
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
+import { useEffect, useState } from "react";
 import COLORS from "../../constants/colors";
+import { supabase } from "../../lib/supabase";
 
 export default function ArtworkDetailsScreen() {
 
     const router = useRouter();
     const { id } = useLocalSearchParams();
 
-    const artworks = {
-        1: {
-            title: "The Beauty of Nature",
-            artist: "Emma",
-            category: "Nature",
-            image: "https://images.unsplash.com/photo-1470252649378-9c29740c9fa8?w=900",
-            description: "A beautiful glimpse of nature, capturing the peaceful charm of the outdoors."
-        },
-        2: {
-            title: "Morning Serenity",
-            artist: "Emma",
-            category: "Nature",
-            image: "https://images.unsplash.com/photo-1470252649378-9c29740c9fa8?w=900",
-            description: "A peaceful natural scene inspired by the beauty of an early morning."
-        },
-        3: {
-            title: "Quiet Moments",
-            artist: "Olivia",
-            category: "Nature",
-            image: "https://images.unsplash.com/photo-1441974231531-c6227db76b6e?w=900",
-            description: "A quiet forest scene that celebrates the calm and beauty of nature."
-        },
-        4: {
-            title: "Nature's Beauty",
-            artist: "Sophia",
-            category: "Nature",
-            image: "https://images.unsplash.com/photo-1470770841072-f978cf4d019e?w=900",
-            description: "An inspiring landscape filled with natural beauty and peaceful scenery."
-        },
-        5: {
-            title: "Into the Woods",
-            artist: "Emma",
-            category: "Nature",
-            image: "https://images.unsplash.com/photo-1448375240586-882707db888b?w=900",
-            description: "Explore the peaceful atmosphere of a beautiful woodland landscape."
-        },
-        6: {
-            title: "Mountain Dreams",
-            artist: "Olivia",
-            category: "Nature",
-            image: "https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?w=900",
-            description: "A stunning mountain landscape that inspires creativity and wonder."
-        },
-        7: {
-            title: "Floral Beauty",
-            artist: "Sophia",
-            category: "Flowers",
-            image: "https://images.unsplash.com/photo-1490750967868-88aa4486c946?w=900",
-            description: "A celebration of flowers, delicate details and natural colours."
-        },
-        8: {
-            title: "Pencil Sketch",
-            artist: "Mia",
-            category: "Sketch",
-            image: "https://images.unsplash.com/photo-1513364776144-60967b0f800f?w=900",
-            description: "A creative piece celebrating the charm of traditional art and sketching."
+    const [artwork, setArtwork] = useState(null);
+    const [loading, setLoading] = useState(true);
+    const [isSaved, setIsSaved] = useState(false);
+
+    useEffect(() => {
+        fetchArtwork();
+    }, [id]);
+
+    const fetchArtwork = async () => {
+
+        try {
+            setLoading(true);
+
+            const { data, error } = await supabase
+                .from("artworks")
+                .select(`
+                    id,
+                    user_id,
+                    title,
+                    description,
+                    image_url,
+                    category,
+                    profiles (
+                        full_name,
+                        bio
+                    )
+                `)
+                .eq("id", id)
+                .single();
+
+            if (error) {
+                throw error;
+            }
+
+            setArtwork(data);
+
+            const {
+                data: { user }
+            } = await supabase.auth.getUser();
+
+            if (user) {
+
+                const { data: savedData, error: savedError } =
+                    await supabase
+                        .from("saved_artworks")
+                        .select("id")
+                        .eq("user_id", user.id)
+                        .eq("artwork_id", id)
+                        .maybeSingle();
+
+                if (savedError) {
+                    throw savedError;
+                }
+
+                setIsSaved(!!savedData);
+            }
+
+        } catch (error) {
+
+            console.log("Artwork details error:", error.message);
+
+            Alert.alert(
+                "Error",
+                "Could not load this artwork."
+            );
+
+        } finally {
+            setLoading(false);
         }
     };
 
-    const artwork = artworks[id];
+    const toggleSave = async () => {
+
+        try {
+
+            const {
+                data: { user },
+                error: authError
+            } = await supabase.auth.getUser();
+
+            if (authError || !user) {
+                Alert.alert(
+                    "Login Required",
+                    "Please log in to save artworks."
+                );
+                return;
+            }
+
+            if (isSaved) {
+
+                const { error } = await supabase
+                    .from("saved_artworks")
+                    .delete()
+                    .eq("user_id", user.id)
+                    .eq("artwork_id", id);
+
+                if (error) {
+                    throw error;
+                }
+
+                setIsSaved(false);
+
+            } else {
+
+                const { error } = await supabase
+                    .from("saved_artworks")
+                    .insert({
+                        user_id: user.id,
+                        artwork_id: id
+                    });
+
+                if (error) {
+                    throw error;
+                }
+
+                setIsSaved(true);
+            }
+
+        } catch (error) {
+
+            console.log("Save artwork error:", error.message);
+
+            Alert.alert(
+                "Error",
+                error.message || "Could not update saved artwork."
+            );
+        }
+    };
+
+    if (loading) {
+        return (
+            <View style={styles.loadingContainer}>
+                <ActivityIndicator
+                    size="large"
+                    color={COLORS.terracotta}
+                />
+
+                <Text style={styles.loadingText}>
+                    Loading artwork...
+                </Text>
+            </View>
+        );
+    }
 
     if (!artwork) {
         return (
             <View style={styles.errorContainer}>
-                <Text style={styles.errorText}>Artwork not found.</Text>
+                <Text style={styles.errorText}>
+                    Artwork not found.
+                </Text>
 
                 <TouchableOpacity onPress={() => router.back()}>
-                    <Text style={styles.backText}>Go Back</Text>
+                    <Text style={styles.backText}>
+                        Go Back
+                    </Text>
                 </TouchableOpacity>
             </View>
         );
     }
+
+    const artistName =
+        artwork.profiles?.full_name || "Artist";
 
     return (
         <ScrollView
@@ -123,14 +217,12 @@ export default function ArtworkDetailsScreen() {
 
             </View>
 
-
             {/* ARTWORK IMAGE */}
             <Image
-                source={{ uri: artwork.image }}
+                source={{ uri: artwork.image_url }}
                 style={styles.artworkImage}
                 resizeMode="cover"
             />
-
 
             {/* ARTWORK INFORMATION */}
             <View style={styles.content}>
@@ -143,13 +235,16 @@ export default function ArtworkDetailsScreen() {
                         </Text>
 
                         <Text style={styles.category}>
-                            {artwork.category}
+                            {artwork.category || "Artwork"}
                         </Text>
                     </View>
 
-                    <TouchableOpacity style={styles.heartButton}>
+                    <TouchableOpacity
+                        style={styles.heartButton}
+                        onPress={toggleSave}
+                    >
                         <Ionicons
-                            name="heart-outline"
+                            name={isSaved ? "heart" : "heart-outline"}
                             size={25}
                             color={COLORS.terracotta}
                         />
@@ -157,13 +252,12 @@ export default function ArtworkDetailsScreen() {
 
                 </View>
 
-
                 {/* ARTIST */}
                 <View style={styles.artistCard}>
 
                     <View style={styles.artistAvatar}>
                         <Text style={styles.avatarText}>
-                            {artwork.artist.charAt(0)}
+                            {artistName.charAt(0).toUpperCase()}
                         </Text>
                     </View>
 
@@ -173,22 +267,15 @@ export default function ArtworkDetailsScreen() {
                         </Text>
 
                         <Text style={styles.artistName}>
-                            {artwork.artist}
+                            {artistName}
                         </Text>
                     </View>
 
                     <TouchableOpacity
                         style={styles.followButton}
-                        onPress={() => {
-                            const artistIds = {
-                                Emma: 1,
-                                Olivia: 2,
-                                Sophia: 3,
-                                Mia: 4
-                            };
-
-                            router.push(`/artist/${artistIds[artwork.artist]}`);
-                        }}
+                        onPress={() =>
+                            router.push(`/artist/${artwork.user_id}`)
+                        }
                     >
                         <Text style={styles.followText}>
                             View Profile
@@ -196,7 +283,6 @@ export default function ArtworkDetailsScreen() {
                     </TouchableOpacity>
 
                 </View>
-
 
                 {/* DESCRIPTION */}
                 <View style={styles.descriptionSection}>
@@ -206,11 +292,10 @@ export default function ArtworkDetailsScreen() {
                     </Text>
 
                     <Text style={styles.description}>
-                        {artwork.description}
+                        {artwork.description || "No description provided."}
                     </Text>
 
                 </View>
-
 
                 {/* FOOTER */}
                 <View style={styles.footer}>
@@ -230,7 +315,6 @@ export default function ArtworkDetailsScreen() {
         </ScrollView>
     );
 }
-
 
 const styles = StyleSheet.create({
 
@@ -400,6 +484,19 @@ const styles = StyleSheet.create({
         fontSize: 13,
         color: COLORS.gray,
         marginLeft: 8,
+    },
+
+    loadingContainer: {
+        flex: 1,
+        backgroundColor: COLORS.cream,
+        justifyContent: "center",
+        alignItems: "center",
+    },
+
+    loadingText: {
+        color: COLORS.gray,
+        marginTop: 12,
+        fontSize: 14,
     },
 
     errorContainer: {

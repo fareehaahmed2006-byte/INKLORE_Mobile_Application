@@ -1,4 +1,5 @@
 import {
+    ActivityIndicator,
     ScrollView,
     StyleSheet,
     Text,
@@ -7,52 +8,177 @@ import {
 } from "react-native";
 
 import { Ionicons } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
+import { useCallback, useState } from "react";
 import COLORS from "../../constants/colors";
+import { supabase } from "../../lib/supabase";
 
 export default function AdminDashboard() {
 
     const router = useRouter();
 
+    const [totalUsers, setTotalUsers] = useState(0);
+    const [totalArtworks, setTotalArtworks] = useState(0);
+    const [activities, setActivities] = useState([]);
+    const [loading, setLoading] = useState(true);
+
+    useFocusEffect(
+        useCallback(() => {
+
+            let isActive = true;
+
+            const fetchDashboardData = async () => {
+
+                try {
+                    setLoading(true);
+
+                    const [
+                        usersResult,
+                        artworksResult,
+                        recentUsersResult,
+                        recentArtworksResult
+                    ] = await Promise.all([
+
+                        supabase
+                            .from("profiles")
+                            .select("*", { count: "exact", head: true }),
+
+                        supabase
+                            .from("artworks")
+                            .select("*", { count: "exact", head: true }),
+
+                        supabase
+                            .from("profiles")
+                            .select("id, full_name, created_at")
+                            .order("created_at", { ascending: false })
+                            .limit(5),
+
+                        supabase
+                            .from("artworks")
+                            .select("id, title, created_at")
+                            .order("created_at", { ascending: false })
+                            .limit(5)
+
+                    ]);
+
+                    if (!isActive) return;
+
+                    if (usersResult.error) {
+                        console.log("Users count error:", usersResult.error.message);
+                    } else {
+                        setTotalUsers(usersResult.count || 0);
+                    }
+
+                    if (artworksResult.error) {
+                        console.log("Artworks count error:", artworksResult.error.message);
+                    } else {
+                        setTotalArtworks(artworksResult.count || 0);
+                    }
+
+                    if (recentUsersResult.error) {
+                        console.log("Recent users error:", recentUsersResult.error.message);
+                    }
+
+                    if (recentArtworksResult.error) {
+                        console.log("Recent artworks error:", recentArtworksResult.error.message);
+                    }
+
+                    const userActivities =
+                        (recentUsersResult.data || []).map(user => ({
+                            id: user.id,
+                            icon: "person-add-outline",
+                            title: "New member joined",
+                            detail: `${user.full_name || "A user"} registered on InkLore.`,
+                            created_at: user.created_at
+                        }));
+
+                    const artworkActivities =
+                        (recentArtworksResult.data || []).map(artwork => ({
+                            id: artwork.id,
+                            icon: "image-outline",
+                            title: "New artwork uploaded",
+                            detail: `${artwork.title} was shared on InkLore.`,
+                            created_at: artwork.created_at
+                        }));
+
+                    const combinedActivities = [
+                        ...userActivities,
+                        ...artworkActivities
+                    ];
+
+                    combinedActivities.sort(
+                        (a, b) =>
+                            new Date(b.created_at) - new Date(a.created_at)
+                    );
+
+                    if (isActive) {
+                        setActivities(combinedActivities.slice(0, 5));
+                    }
+
+                } catch (error) {
+                    console.log("Dashboard error:", error.message);
+
+                } finally {
+                    if (isActive) {
+                        setLoading(false);
+                    }
+                }
+            };
+
+            fetchDashboardData();
+
+            return () => {
+                isActive = false;
+            };
+
+        }, [])
+    );
+
+    const getTimeAgo = (date) => {
+
+        if (!date) return "";
+
+        const seconds = Math.floor(
+            (Date.now() - new Date(date).getTime()) / 1000
+        );
+
+        if (seconds < 60) return "Just now";
+
+        const minutes = Math.floor(seconds / 60);
+
+        if (minutes < 60) {
+            return `${minutes} minute${minutes === 1 ? "" : "s"} ago`;
+        }
+
+        const hours = Math.floor(minutes / 60);
+
+        if (hours < 24) {
+            return `${hours} hour${hours === 1 ? "" : "s"} ago`;
+        }
+
+        const days = Math.floor(hours / 24);
+
+        return `${days} day${days === 1 ? "" : "s"} ago`;
+    };
+
     const stats = [
         {
             title: "Total Users",
-            value: "128",
+            value: loading ? "..." : totalUsers,
             icon: "people-outline",
             color: "#6B8E9B"
         },
         {
             title: "Artworks",
-            value: "246",
+            value: loading ? "..." : totalArtworks,
             icon: "images-outline",
             color: COLORS.terracotta
         },
         {
             title: "Reports",
-            value: "08",
+            value: "—",
             icon: "flag-outline",
             color: "#C18B55"
-        }
-    ];
-
-    const activities = [
-        {
-            icon: "person-add-outline",
-            title: "New member joined",
-            detail: "A new user registered on InkLore.",
-            time: "10 minutes ago"
-        },
-        {
-            icon: "image-outline",
-            title: "New artwork uploaded",
-            detail: "A creator shared a new artwork.",
-            time: "1 hour ago"
-        },
-        {
-            icon: "flag-outline",
-            title: "New report received",
-            detail: "An artwork was reported for review.",
-            time: "3 hours ago"
         }
     ];
 
@@ -71,40 +197,57 @@ export default function AdminDashboard() {
             title: "View Reports",
             icon: "flag-outline",
             route: "/admin/reports"
+        },
+        {
+            title: "Manage Admin Profile",
+            icon: "person-circle-outline",
+            route: "/admin/profile"
         }
     ];
 
     return (
+
         <ScrollView
             style={styles.container}
             showsVerticalScrollIndicator={false}
         >
 
-            {/* Header */}
             <View style={styles.header}>
+
                 <View>
                     <Text style={styles.brand}>InkLore</Text>
-                    <Text style={styles.heading}>Admin Dashboard</Text>
+
+                    <Text style={styles.heading}>
+                        Admin Dashboard
+                    </Text>
+
                     <Text style={styles.subtitle}>
                         Welcome back, Administrator!
                     </Text>
                 </View>
 
-                <View style={styles.adminIcon}>
+                <TouchableOpacity
+                    style={styles.adminIcon}
+                    onPress={() => router.push("/admin/profile")}
+                    activeOpacity={0.7}
+                >
                     <Ionicons
                         name="person"
                         size={24}
                         color={COLORS.terracotta}
                     />
-                </View>
+                </TouchableOpacity>
+
             </View>
 
-            {/* Overview */}
             <Text style={styles.sectionTitle}>Overview</Text>
 
             <View style={styles.statsContainer}>
+
                 {stats.map((item, index) => (
+
                     <View style={styles.statCard} key={index}>
+
                         <Ionicons
                             name={item.icon}
                             size={25}
@@ -118,20 +261,25 @@ export default function AdminDashboard() {
                         <Text style={styles.statTitle}>
                             {item.title}
                         </Text>
+
                     </View>
+
                 ))}
+
             </View>
 
-            {/* Quick Actions */}
             <Text style={styles.sectionTitle}>Quick Actions</Text>
 
             {actions.map((item, index) => (
+
                 <TouchableOpacity
                     key={index}
                     style={styles.actionCard}
                     onPress={() => router.push(item.route)}
                 >
+
                     <View style={styles.actionLeft}>
+
                         <View style={styles.actionIcon}>
                             <Ionicons
                                 name={item.icon}
@@ -143,6 +291,7 @@ export default function AdminDashboard() {
                         <Text style={styles.actionTitle}>
                             {item.title}
                         </Text>
+
                     </View>
 
                     <Ionicons
@@ -150,44 +299,72 @@ export default function AdminDashboard() {
                         size={20}
                         color={COLORS.gray}
                     />
+
                 </TouchableOpacity>
+
             ))}
 
-            {/* Recent Activity */}
             <Text style={styles.sectionTitle}>Recent Activity</Text>
 
             <View style={styles.activityCard}>
-                {activities.map((item, index) => (
-                    <View key={index}>
-                        <View style={styles.activityRow}>
-                            <View style={styles.activityIcon}>
-                                <Ionicons
-                                    name={item.icon}
-                                    size={20}
-                                    color={COLORS.terracotta}
-                                />
+
+                {loading ? (
+
+                    <ActivityIndicator
+                        size="small"
+                        color={COLORS.terracotta}
+                    />
+
+                ) : activities.length === 0 ? (
+
+                    <Text style={styles.emptyText}>
+                        No recent activity yet.
+                    </Text>
+
+                ) : (
+
+                    activities.map((item, index) => (
+
+                        <View key={`${item.id}-${item.title}`}>
+
+                            <View style={styles.activityRow}>
+
+                                <View style={styles.activityIcon}>
+                                    <Ionicons
+                                        name={item.icon}
+                                        size={20}
+                                        color={COLORS.terracotta}
+                                    />
+                                </View>
+
+                                <View style={styles.activityInfo}>
+
+                                    <Text style={styles.activityTitle}>
+                                        {item.title}
+                                    </Text>
+
+                                    <Text style={styles.activityDetail}>
+                                        {item.detail}
+                                    </Text>
+
+                                    <Text style={styles.activityTime}>
+                                        {getTimeAgo(item.created_at)}
+                                    </Text>
+
+                                </View>
+
                             </View>
 
-                            <View style={styles.activityInfo}>
-                                <Text style={styles.activityTitle}>
-                                    {item.title}
-                                </Text>
+                            {index !== activities.length - 1 && (
+                                <View style={styles.separator} />
+                            )}
 
-                                <Text style={styles.activityDetail}>
-                                    {item.detail}
-                                </Text>
-
-                                <Text style={styles.activityTime}>
-                                    {item.time}
-                                </Text>
-                            </View>
                         </View>
 
-                        {index !== activities.length - 1 && (
-                            <View style={styles.separator} />
-                        )}
-                    </View>
-                ))}
+                    ))
+
+                )}
+
             </View>
 
             <Text style={styles.footer}>
@@ -364,6 +541,13 @@ const styles = StyleSheet.create({
         height: 1,
         backgroundColor: COLORS.border,
         marginVertical: 15
+    },
+
+    emptyText: {
+        color: COLORS.gray,
+        fontSize: 13,
+        textAlign: "center",
+        paddingVertical: 15
     },
 
     footer: {

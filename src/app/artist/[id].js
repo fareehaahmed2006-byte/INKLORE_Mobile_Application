@@ -1,4 +1,5 @@
 import {
+    ActivityIndicator,
     Image,
     ScrollView,
     StyleSheet,
@@ -9,84 +10,91 @@ import {
 
 import { Ionicons } from "@expo/vector-icons";
 import { useLocalSearchParams, useRouter } from "expo-router";
+import { useEffect, useState } from "react";
 import COLORS from "../../constants/colors";
+import { supabase } from "../../lib/supabase";
 
 export default function ArtistProfileScreen() {
 
     const router = useRouter();
     const { id } = useLocalSearchParams();
 
-    const artists = {
-        1: {
-            name: "Emma",
-            bio: "Nature lover and passionate artist. I find inspiration in the little details of the world around me.",
-            artworks: [
-                {
-                    id: 1,
-                    title: "Morning Serenity",
-                    image: "https://images.unsplash.com/photo-1470252649378-9c29740c9fa8?w=600"
-                },
-                {
-                    id: 5,
-                    title: "Into the Woods",
-                    image: "https://images.unsplash.com/photo-1448375240586-882707db888b?w=600"
-                }
-            ]
-        },
+    const [artist, setArtist] = useState(null);
+    const [artworks, setArtworks] = useState([]);
+    const [loading, setLoading] = useState(true);
+    const [errorMessage, setErrorMessage] = useState("");
 
-        2: {
-            name: "Olivia",
-            bio: "Inspired by mountains, landscapes and the beauty of nature.",
-            artworks: [
-                {
-                    id: 3,
-                    title: "Quiet Moments",
-                    image: "https://images.unsplash.com/photo-1441974231531-c6227db76b6e?w=600"
-                },
-                {
-                    id: 6,
-                    title: "Mountain Dreams",
-                    image: "https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?w=600"
-                }
-            ]
-        },
+    useEffect(() => {
+        fetchArtistProfile();
+    }, [id]);
 
-        3: {
-            name: "Sophia",
-            bio: "I love capturing flowers, colours and beautiful little moments through art.",
-            artworks: [
-                {
-                    id: 4,
-                    title: "Nature's Beauty",
-                    image: "https://images.unsplash.com/photo-1470770841072-f978cf4d019e?w=600"
-                },
-                {
-                    id: 7,
-                    title: "Floral Beauty",
-                    image: "https://images.unsplash.com/photo-1490750967868-88aa4486c946?w=600"
-                }
-            ]
-        },
+    const fetchArtistProfile = async () => {
 
-        4: {
-            name: "Mia",
-            bio: "A sketching enthusiast who enjoys exploring creativity through pencil and paper.",
-            artworks: [
-                {
-                    id: 8,
-                    title: "Pencil Sketch",
-                    image: "https://images.unsplash.com/photo-1513364776144-60967b0f800f?w=600"
-                }
-            ]
+        try {
+
+            setLoading(true);
+            setErrorMessage("");
+
+            // Get artist profile
+            const { data: profileData, error: profileError } =
+                await supabase
+                    .from("profiles")
+                    .select("id, full_name, username, bio, avatar_url")
+                    .eq("id", id)
+                    .single();
+
+            if (profileError) {
+                throw profileError;
+            }
+
+            setArtist(profileData);
+
+            // Get artworks uploaded by this artist
+            const { data: artworkData, error: artworkError } =
+                await supabase
+                    .from("artworks")
+                    .select("id, title, image_url, category, created_at")
+                    .eq("user_id", id)
+                    .order("created_at", { ascending: false });
+
+            if (artworkError) {
+                throw artworkError;
+            }
+
+            setArtworks(artworkData || []);
+
+        } catch (error) {
+
+            console.log("Artist profile error:", error.message);
+            setErrorMessage("Unable to load artist profile.");
+
+        } finally {
+
+            setLoading(false);
+
         }
     };
 
-    const artist = artists[id];
+    if (loading) {
+        return (
+            <View style={styles.loadingContainer}>
+                <ActivityIndicator
+                    size="large"
+                    color={COLORS.terracotta}
+                />
+                <Text style={styles.loadingText}>
+                    Loading artist profile...
+                </Text>
+            </View>
+        );
+    }
 
-    if (!artist) {
+    if (errorMessage || !artist) {
         return (
             <View style={styles.errorContainer}>
-                <Text style={styles.errorText}>Artist not found.</Text>
+                <Text style={styles.errorText}>
+                    {errorMessage || "Artist not found."}
+                </Text>
 
                 <TouchableOpacity onPress={() => router.back()}>
                     <Text style={styles.backText}>Go Back</Text>
@@ -126,13 +134,20 @@ export default function ArtistProfileScreen() {
             <View style={styles.profileSection}>
 
                 <View style={styles.avatar}>
-                    <Text style={styles.avatarText}>
-                        {artist.name.charAt(0)}
-                    </Text>
+                    {artist.avatar_url ? (
+                        <Image
+                            source={{ uri: artist.avatar_url }}
+                            style={styles.avatarImage}
+                        />
+                    ) : (
+                        <Text style={styles.avatarText}>
+                            {(artist.full_name || "A").charAt(0).toUpperCase()}
+                        </Text>
+                    )}
                 </View>
 
                 <Text style={styles.artistName}>
-                    {artist.name}
+                    {artist.full_name || artist.username || "Artist"}
                 </Text>
 
                 <Text style={styles.artistRole}>
@@ -140,7 +155,7 @@ export default function ArtistProfileScreen() {
                 </Text>
 
                 <Text style={styles.bio}>
-                    {artist.bio}
+                    {artist.bio || "This artist hasn't added a bio yet."}
                 </Text>
 
             </View>
@@ -151,23 +166,12 @@ export default function ArtistProfileScreen() {
 
                 <View style={styles.stat}>
                     <Text style={styles.statNumber}>
-                        {artist.artworks.length}
+                        {artworks.length}
                     </Text>
-                    <Text style={styles.statLabel}>Artworks</Text>
-                </View>
 
-                <View style={styles.divider} />
-
-                <View style={styles.stat}>
-                    <Text style={styles.statNumber}>120</Text>
-                    <Text style={styles.statLabel}>Followers</Text>
-                </View>
-
-                <View style={styles.divider} />
-
-                <View style={styles.stat}>
-                    <Text style={styles.statNumber}>85</Text>
-                    <Text style={styles.statLabel}>Following</Text>
+                    <Text style={styles.statLabel}>
+                        Artworks
+                    </Text>
                 </View>
 
             </View>
@@ -177,34 +181,52 @@ export default function ArtistProfileScreen() {
             <View style={styles.gallerySection}>
 
                 <Text style={styles.sectionTitle}>
-                    Artworks by {artist.name}
+                    Artworks by {artist.full_name || artist.username || "Artist"}
                 </Text>
 
-                <View style={styles.artworkGrid}>
+                {artworks.length === 0 ? (
 
-                    {artist.artworks.map((artwork) => (
+                    <View style={styles.emptyContainer}>
+                        <Ionicons
+                            name="images-outline"
+                            size={40}
+                            color={COLORS.gray}
+                        />
 
-                        <TouchableOpacity
-                            key={artwork.id}
-                            style={styles.artworkCard}
-                            activeOpacity={0.8}
-                            onPress={() => router.push(`/artwork/${artwork.id}`)}
-                        >
+                        <Text style={styles.emptyText}>
+                            This artist hasn't uploaded any artworks yet.
+                        </Text>
+                    </View>
 
-                            <Image
-                                source={{ uri: artwork.image }}
-                                style={styles.artworkImage}
-                            />
+                ) : (
 
-                            <Text style={styles.artworkTitle}>
-                                {artwork.title}
-                            </Text>
+                    <View style={styles.artworkGrid}>
 
-                        </TouchableOpacity>
+                        {artworks.map((artwork) => (
 
-                    ))}
+                            <TouchableOpacity
+                                key={artwork.id}
+                                style={styles.artworkCard}
+                                activeOpacity={0.8}
+                                onPress={() => router.push(`/artwork/${artwork.id}`)}
+                            >
 
-                </View>
+                                <Image
+                                    source={{ uri: artwork.image_url }}
+                                    style={styles.artworkImage}
+                                />
+
+                                <Text style={styles.artworkTitle}>
+                                    {artwork.title}
+                                </Text>
+
+                            </TouchableOpacity>
+
+                        ))}
+
+                    </View>
+
+                )}
 
             </View>
 
@@ -262,6 +284,12 @@ const styles = StyleSheet.create({
         alignItems: "center",
         borderWidth: 3,
         borderColor: COLORS.terracotta,
+        overflow: "hidden",
+    },
+
+    avatarImage: {
+        width: "100%",
+        height: "100%",
     },
 
     avatarText: {
@@ -321,12 +349,6 @@ const styles = StyleSheet.create({
         marginTop: 5,
     },
 
-    divider: {
-        width: 1,
-        height: 35,
-        backgroundColor: COLORS.border,
-    },
-
     gallerySection: {
         marginTop: 30,
         paddingHorizontal: 22,
@@ -365,6 +387,31 @@ const styles = StyleSheet.create({
         fontWeight: "600",
         color: COLORS.dark,
         padding: 11,
+    },
+
+    loadingContainer: {
+        flex: 1,
+        backgroundColor: COLORS.cream,
+        justifyContent: "center",
+        alignItems: "center",
+    },
+
+    loadingText: {
+        marginTop: 12,
+        color: COLORS.gray,
+        fontSize: 14,
+    },
+
+    emptyContainer: {
+        alignItems: "center",
+        paddingVertical: 35,
+    },
+
+    emptyText: {
+        color: COLORS.gray,
+        fontSize: 14,
+        marginTop: 12,
+        textAlign: "center",
     },
 
     errorContainer: {

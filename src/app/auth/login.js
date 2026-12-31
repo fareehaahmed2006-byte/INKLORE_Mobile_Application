@@ -1,4 +1,6 @@
 import {
+    ActivityIndicator,
+    Alert,
     ScrollView,
     StatusBar,
     StyleSheet,
@@ -8,10 +10,50 @@ import {
     View
 } from "react-native";
 
-import { Link } from "expo-router";
+import { Link, useRouter } from "expo-router";
+import { useState } from "react";
 import COLORS from "../../constants/colors";
+import { supabase } from "../../lib/supabase";
 
 export default function LoginScreen() {
+
+    const router = useRouter();
+
+    const [email, setEmail] = useState("");
+    const [password, setPassword] = useState("");
+    const [loading, setLoading] = useState(false);
+
+    const handleLogin = async () => {
+
+        if (!email.trim() || !password) {
+            Alert.alert("Missing Information", "Please enter your email and password.");
+            return;
+        }
+
+        try {
+            setLoading(true);
+
+            const { data, error } = await supabase.auth.signInWithPassword({
+                email: email.trim().toLowerCase(),
+                password: password
+            });
+
+            if (error) {
+                Alert.alert("Login Failed", error.message);
+                return;
+            }
+
+            Alert.alert("Welcome Back!", "You have successfully logged in.");
+
+            router.replace("/(tabs)");
+
+        } catch (error) {
+            Alert.alert("Error", error.message);
+        } finally {
+            setLoading(false);
+        }
+    };
+
     return (
         <ScrollView
             style={styles.container}
@@ -21,6 +63,7 @@ export default function LoginScreen() {
             <StatusBar barStyle="dark-content" />
 
             {/* BACK TO HOME */}
+
             <Link href="/" asChild>
                 <TouchableOpacity style={styles.backButton}>
                     <Text style={styles.backText}>← Back to Home</Text>
@@ -28,6 +71,7 @@ export default function LoginScreen() {
             </Link>
 
             {/* BRAND */}
+
             <View style={styles.header}>
                 <Link href="/" asChild>
                     <TouchableOpacity>
@@ -41,6 +85,7 @@ export default function LoginScreen() {
             </View>
 
             {/* WELCOME TEXT */}
+
             <View style={styles.headingContainer}>
                 <Text style={styles.heading}>
                     Welcome{"\n"}Back.
@@ -53,6 +98,7 @@ export default function LoginScreen() {
             </View>
 
             {/* LOGIN FORM */}
+
             <View style={styles.form}>
 
                 <Text style={styles.label}>Email Address</Text>
@@ -63,6 +109,9 @@ export default function LoginScreen() {
                     placeholderTextColor={COLORS.gray}
                     keyboardType="email-address"
                     autoCapitalize="none"
+                    autoComplete="email"
+                    value={email}
+                    onChangeText={setEmail}
                 />
 
                 <Text style={styles.label}>Password</Text>
@@ -72,30 +121,47 @@ export default function LoginScreen() {
                     placeholder="Enter your password"
                     placeholderTextColor={COLORS.gray}
                     secureTextEntry={true}
+                    value={password}
+                    onChangeText={setPassword}
                 />
 
                 {/* FORGOT PASSWORD */}
-                <TouchableOpacity style={styles.forgotContainer}>
+
+                <TouchableOpacity
+                    style={styles.forgotContainer}
+                    onPress={() => Alert.alert(
+                        "Forgot Password",
+                        "Password recovery will be implemented next."
+                    )}
+                >
                     <Text style={styles.forgotText}>
                         Forgot Password?
                     </Text>
                 </TouchableOpacity>
 
                 {/* LOGIN BUTTON */}
-                <Link href="/(tabs)" asChild>
-                    <TouchableOpacity style={styles.loginButton}>
+
+                <TouchableOpacity
+                    style={styles.loginButton}
+                    onPress={handleLogin}
+                    disabled={loading}
+                >
+                    {loading ? (
+                        <ActivityIndicator color={COLORS.white} />
+                    ) : (
                         <Text style={styles.loginButtonText}>
                             Log In
                         </Text>
-                    </TouchableOpacity>
-                </Link>
+                    )}
+                </TouchableOpacity>
 
             </View>
 
             {/* SIGNUP NAVIGATION */}
+
             <View style={styles.signupContainer}>
                 <Text style={styles.signupText}>
-                    Don't have an account? 
+                    Don't have an account?
                 </Text>
 
                 <Link href="/auth/signup" asChild>
@@ -108,6 +174,7 @@ export default function LoginScreen() {
             </View>
 
             {/* FOOTER */}
+
             <Text style={styles.footer}>
                 A little space for a lot of creativity.
             </Text>
@@ -241,15 +308,14 @@ const styles = StyleSheet.create({
     },
 
     backButton: {
-    alignSelf: "flex-start",
-    marginBottom: 25,
+        alignSelf: "flex-start",
+        marginBottom: 25,
     },
 
     backText: {
-    color: COLORS.terracotta,
-    fontSize: 14,
-    fontWeight: "600",
+        color: COLORS.terracotta,
+        fontSize: 14,
+        fontWeight: "600",
     },
 
 });
-
